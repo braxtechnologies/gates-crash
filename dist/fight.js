@@ -34,7 +34,7 @@ function fighter(x, boss = false) {
     damage:0, stun:0, lag:0, inv:0, landing:0, shieldStun:0, shield:100, guard:false, dodge:0,
     airDodge:true, recovery:true, helpless:false, move:null, capture:null, captor:null, hold:0,
     ledge:0, ledgeSide:0, ledgeLock:0, aiWait:0, aiGuard:0, queue:null, di:false,
-    lastHit:null, recentHits:[], landingGuard:0, spawnProtection:false};
+    crouch:false, landPose:0, techWindow:0, techLock:0, techDir:0, aiRetreat:0, aiJumpHold:0, aiApproach:0, throwPose:null, lastHit:null, recentHits:[], landingGuard:0, spawnProtection:false};
 }
 function spawn(boss) {
   const floor = platforms[0];
@@ -47,10 +47,10 @@ function restartFighters() {
 }
 function reset(isTraining=false) {
   training=isTraining; match=true; paused=false; rebinding=null;
-  stocks=[3,3]; restartFighters(); previous={}; pressed={}; state={};
+  setPaused(false);stocks=[3,3]; restartFighters(); previous={}; pressed={}; state={};
   heldCodes.clear(); touchActions.clear(); acc=0;
   overlay.style.display='none'; document.querySelector('#lab').hidden=!training;
-  canvas.focus({preventScroll:true}); audioStart();
+  document.querySelector('#ringside').hidden=training;canvas.focus({preventScroll:true});audioStart();ArcadeAudio.sync(!document.hidden);
 }
 function blocked(a) {
   return a.stun || a.landing || a.dodge || a.squat || a.ledge || a.shieldStun || a.move || a.captor || a.capture || a.helpless;
@@ -59,7 +59,7 @@ function attack(a,kind) {
   if (blocked(a) || a.guard || (kind==='grab' && !a.ground)) return false;
   const spec = moves[kind];
   if (!spec) return false;
-  a.move={...spec,kind,t:0,hit:false};
+  a.move={...spec,kind,t:0,hit:false};a.crouch=false;
   if (a.spawnProtection) {a.inv=0;a.spawnProtection=false;}
   if (a.boss && ['jab','side','smash'].includes(kind)) {
     a.move.startup+=2; a.move.damage+=2; a.move.range+=6;
@@ -71,7 +71,7 @@ function special(a,upward) {
   if (!upward) return attack(a,'blast');
   if (!a.recovery || !attack(a,'recovery')) return false;
   a.ground=false; a.floor=null; a.recovery=false; a.fast=false; a.jumps=0;
-  a.vy=-14.4; a.vx=a.face*3.4; burst(a.x,a.y,'#82f7ec',10); sound('jump'); return true;
+  a.vy=-14.4; a.vx=a.face*3.4; burst(a.x,a.y,'#82f7ec',10); sound('recovery'); return true;
 }
 function hitbox(a,m) {
   const dir=m.zone==='back'?-a.face:a.face, r=m.range;
@@ -83,7 +83,14 @@ function hitbox(a,m) {
     default: return {x:dir>0?a.x:a.x-r,y:a.y-(m.zone==='low'?36:83),w:r,h:m.zone==='low'?33:61};
   }
 }
-function overlaps(r,z) { return r.x<z.x+23 && r.x+r.w>z.x-23 && r.y<z.y && r.y+r.h>z.y-91; }
+function hurtbox(a) {
+  const height=a.crouch||a.squat?65:a.ledge?72:91;
+  return {x:a.x-23,y:a.y-height,w:46,h:height};
+}
+function overlaps(r,z) {
+  const body=hurtbox(z);
+  return r.x<body.x+body.w && r.x+r.w>body.x && r.y<body.y+body.h && r.y+r.h>body.y;
+}
 function release(a) {
   if (a.capture) a.capture.captor=null;
   if (a.captor) a.captor.capture=null;
@@ -102,7 +109,7 @@ function impact(z,a,m,dir,projectile=false) {
   if (z.guard && z.ground) {
     z.shield=Math.max(0,z.shield-m.damage*2.7); z.shieldStun=3+Math.floor(m.damage*.55);
     z.vx=dir*(1+m.damage*.13); burst(z.x,z.y-48,'#a8f6ff',7); sound('shield');
-    if (!z.shield) {z.guard=false; z.shieldStun=0; z.stun=75;}
+    if (!z.shield) {z.guard=false; z.shieldStun=0; z.stun=75;sound('break');}
     return true;
   }
   release(z);
@@ -115,23 +122,23 @@ function impact(z,a,m,dir,projectile=false) {
   const angle=(m.angle<0 && z.ground?58:m.angle)*Math.PI/180;
   z.vx=dir*Math.cos(angle)*speed; z.vy=-Math.sin(angle)*speed;
   z.stun=Math.max(7,Math.round(speed*2.15)); z.lastHit={lag:hitLag,stun:z.stun,speed,angle:Math.round(angle*180/Math.PI)};
-  z.move=null; z.ground=false; z.floor=null; z.guard=false; z.fast=false; z.squat=0;
+  z.crouch=false;z.techWindow=0;z.move=null; z.ground=false; z.floor=null; z.guard=false; z.fast=false; z.squat=0;
   z.ledge=0; z.ledgeLock=15; z.dodge=0; z.shieldStun=0; z.landing=0; z.helpless=false; z.di=false;
-  shake=Math.min(13,2+speed*.45); burst(z.x,z.y-48,'#fff19b',m.damage>=13?21:10); sound(m.damage>=13?'heavy':'hit');
+  shake=Math.min(13,2+speed*.45); burst(z.x,z.y-48,'#fff19b',m.damage>=13?21:10); sound(m.kind==='throw'?'throw':m.damage>=13?'heavy':'hit');
   return true;
 }
 function throwFighter(a,back) {
   const target=a.capture;
   if (!target) return;
   release(a); const dir=back?-a.face:a.face;
-  impact(target,a,{...moves.throw,angle:back?39:48},dir);
+  a.throwPose={back,until:frame+12};impact(target,a,{...moves.throw,kind:'throw',angle:back?39:48},dir);
   a.landing=moves.throw.end;
 }
 function dodge(a,dir) {
   if (blocked(a) || (!a.ground&&!a.airDodge)) return false;
   a.guard=false; a.dodge=a.ground?22:27; a.inv=a.ground?12:14; a.vx=dir*5.8;
   if (!a.ground) {a.airDodge=false; a.vy=-2; a.fast=false;}
-  sound('shield'); return true;
+  sound('dodge'); return true;
 }
 function chooseAttack(a,input) {
   const dir=Number(!!input.right)-Number(!!input.left);
@@ -160,44 +167,86 @@ function ledgeInput(a,edge,dir) {
     if (edge.guard) {a.landing=0; dodge(a,a.face);}
   }
 }
+const difficulties={
+  easy:{delay:26,react:.23,pace:.73},normal:{delay:15,react:.51,pace:.93},hard:{delay:9,react:.75,pace:1}
+};
 function aiInput(a,z) {
-  const held={}, edge={}; if (training) return {held,edge};
-  const cfg={easy:[32,.20,.63],normal:[19,.48,.85],hard:[12,.72,1]}[difficulty.value] || [19,.48,.85];
-  const dx=z.x-a.x, dy=z.y-a.y, dist=Math.abs(dx), base=platforms[0];
-  const off=a.x<base.x || a.x>base.x+base.w;
+  const held={},edge={};
+  if(training) return {held,edge};
+  const cfg=difficulties[difficulty.value] || difficulties.normal;
+  const dx=z.x-a.x,dist=Math.abs(dx),toward=Math.sign(dx)||a.face,dy=z.y-a.y;
+  const base=platforms[0], left=base.x,right=left+base.w;
+  const outside=a.x<left || a.x>right;
+  const rearRoom=toward>0?a.x-left:right-a.x;
   let dir=0;
-  if (a.ledge) {if (a.ledge<78) edge.up=true;}
-  else if (off && !a.ground) {
-    dir=a.x<base.x?1:-1; a.face=dir;
-    if (a.vy>=0 && a.y>base.y-55 && a.jumps) edge.jump=true;
-    else if (!a.jumps && a.vy>=0 && a.y>base.y+7) {held.up=true;edge.special=true;}
-  } else if (a.capture) {edge.hit=a.hold<12;}
-  else if (!a.ground && z.ground && a.jumps && dy< -10 && Math.abs(dx)<155 && !blocked(a)) {
-    dir=Math.abs(dx)>25?Math.sign(dx):0;
-    if (a.vy>=-2.5) edge.jump=true;
-  }
-  else {
-    if (a.ground && !blocked(a)) a.face=dx<0?-1:1;
-    if (a.aiGuard>0) {held.guard=true; a.aiGuard--;}
-    else if (a.aiWait<=0 && !blocked(a)) {
-      if (z.move && dist<95 && a.ground && Math.random()<cfg[1]) {a.aiGuard=12; held.guard=true;}
-      else if (dist<68 && Math.abs(dy)<81) {
-        if (z.guard && a.ground) edge.grab=true;
-        else if (a.ground && Math.random()<.30) edge.smash=true;
-        else {edge.hit=true; held.up=dy< -35;}
-      } else if (dy < -55 && dist<190 && (a.ground || (a.jumps && a.vy>=-1))) edge.jump=true;
-      else if (dy>60 && a.ground && a.floor!==base) edge.down=true;
-      else if (dist>180 && dist<480 && Math.abs(dy)<72 && Math.random()<.43) edge.special=true;
-      a.aiWait=cfg[0];
+  a.aiWait=Math.max(0,a.aiWait-1);
+  a.aiApproach=Math.max(0,a.aiApproach-1);
+  if(a.ledge) {
+    if(a.ledge<(a.damage>=100?62:80)){
+      if(dist<95 && z.ground) { if(a.shield>40)edge.guard=true;else edge.hit=true; }
+      else edge.up=true;
     }
-    if (dist>55 && !held.guard) {
-      const targetX=Math.max(base.x+12,Math.min(base.x+base.w-12,z.x));
-      dir=Math.abs(targetX-a.x)>9?Math.sign(targetX-a.x):0;
+  } else if(a.captor) {
+    return {held,edge};
+  } else if(a.capture) {
+    if(a.hold<=14) dir=(a.x-left<right-a.x)?-1:1;
+  } else if(outside&&!a.ground) {
+    dir=a.x<left?1:-1;a.face=dir;
+    if(a.vy>=0 && a.y>base.y-58 && a.jumps) edge.jump=true;
+    else if(!a.jumps && a.vy>=0 && a.y>base.y+6) {held.up=true;edge.special=true;}
+  } else if(a.stun) {
+    if(!a.ground && a.vy>2 && a.stun>6 && !a.techLock && platforms.some(pl=>a.x>=pl.x&&a.x<=pl.x+pl.w&&pl.y>=a.y&&pl.y-a.y<a.vy*4) && Math.random()<cfg.react){
+      edge.guard=true;dir=rearRoom>100?-toward:0;
+    }
+  } else if(a.aiGuard>0 && a.ground && !a.shieldStun) {
+    a.aiGuard--;held.guard=true;
+    if(z.guard && dist<60 && !a.aiWait){edge.grab=true;a.aiGuard=0;}
+  } else if(a.aiRetreat>0 && rearRoom>68 && a.ground && !blocked(a)){
+    dir=-toward;a.aiRetreat--;
+  } else if(!a.ground && z.ground && a.jumps && dy< -10 && dist<155 && !blocked(a)) {
+    dir=dist>25?toward:0;if(a.vy>=-2.5) edge.jump=true;
+  } else {
+    const punish=z.landing>3 || (z.move && z.move.t>=z.move.startup+z.move.active);
+    const threat=z.move && z.move.damage && z.move.t<z.move.startup+z.move.active && Math.abs(dy)<72 && dist<z.move.range+27;
+    const missile=shots.some(q=>q.boss!==a.boss && Math.sign(a.x-q.x)===Math.sign(q.vx) && Math.abs(a.x-q.x)<106 && Math.abs(a.y-48-q.y)<48);
+    const spacing=a.boss?61:53;
+    if(dist>spacing){
+      const target=Math.max(left+12,Math.min(right-12,z.x-toward*(spacing-13)));
+      dir=Math.abs(target-a.x)>7?Math.sign(target-a.x):0;
+    }
+    if(!a.aiWait && !blocked(a)){
+      if(a.ground) a.face=toward;
+      if((threat||missile) && a.ground && a.shield>15 && Math.random()<cfg.react){
+        dir=0;
+        if(missile && dist>160 && Math.random()<.48) edge.jump=true;
+        else {held.guard=true;a.aiGuard=6+Math.floor(Math.random()*7);}
+      } else if(z.guard && a.ground && dist<66 && Math.abs(dy)<50){
+        edge.grab=true;dir=0;
+      } else if(dy < -55 && dist<180 && a.ground && (dy< -91||dist>55)){
+        edge.jump=true;
+      } else if(dy>65 && a.ground && a.floor!==base){
+        edge.down=true;dir=0;
+      } else if(dist<=(punish?91:80) && dy> -113 && dy<93){
+        const roll=Math.random();
+        held.up=dy< -38 || (dy<10 && z.stun>4 && roll<.35);
+        held.down=!held.up && (dy>29 || (a.ground && roll<.29));
+        if(a.ground && (punish||z.damage>85) && roll<(a.boss?.72:.58)) edge.smash=true;
+        else if(a.ground && dist<42 && !held.up && !held.down && roll>.86) edge.grab=true;
+        else edge.hit=true;
+        if(!held.up&&!held.down) dir=dist>48?toward:0;
+        if(a.ground && rearRoom>100 && !punish && roll>.73) a.aiRetreat=6;
+      } else if(a.ground && dist>86 && dist<200 && Math.abs(dy)<60 && !a.aiApproach && Math.random()<(a.boss?.26:.55)){
+        edge.jump=true;a.aiApproach=48;dir=toward;
+      } else if(dist>175 && dist<450 && Math.abs(dy)<67 && Math.random()<(a.boss?.50:.30)){
+        edge.special=true;
+      } else if(!a.ground && dy>25 && Math.abs(dx)<55 && a.vy>1) edge.down=true;
+      if(Object.keys(edge).length||held.guard) a.aiWait=cfg.delay;
     }
   }
-  a.aiWait=Math.max(0,a.aiWait-1); held.left=dir<0; held.right=dir>0;
-  if (edge.jump) held.jump=true;
-  held.throttle=cfg[2]; return {held,edge};
+  if(edge.jump) a.aiJumpHold=4;
+  if(a.aiJumpHold>0){held.jump=true;a.aiJumpHold--;}
+  held.left=dir<0;held.right=dir>0;held.throttle=cfg.pace;
+  return {held,edge};
 }
 function remember(a,input,edge) {
   const action=['grab','special','smash','hit','jump'].find(k=>edge[k]) || (edge.up?'jump':null);
@@ -205,11 +254,15 @@ function remember(a,input,edge) {
 }
 function drive(a,input,edge) {
   const dir=Number(!!input.right)-Number(!!input.left);
+  a.crouch=!!input.down && a.ground && !a.move && !a.stun && !a.dodge && !a.landing && !a.captor && !a.capture && !input.guard;
+  if(edge.guard && a.stun && !a.ground && !a.techLock){
+    a.techWindow=7;a.techLock=28;a.techDir=dir;
+  }
   if (a.captor) return;
   if (a.capture) {if (--a.hold<=0 || edge.hit || edge.grab || dir) throwFighter(a,dir===-a.face);return;}
   if (a.ledge) {ledgeInput(a,edge,dir); a.queue=null; return;}
   remember(a,input,edge);
-  if (a.squat && !input.jump && !input.up && !a.boss) a.short=true;
+  if (a.squat && !input.jump && !input.up) a.short=true;
   if (!a.shieldStun) a.guard=!!input.guard && a.ground && !blocked(a) && a.shield>0;
   if (edge.guard && !a.ground && a.move?.landing) a.landingGuard=6;
   else if (edge.guard && (dir || !a.ground)) dodge(a,dir || a.face);
@@ -219,7 +272,7 @@ function drive(a,input,edge) {
     if (q.action==='grab') {a.guard=false;used=attack(a,'grab');}
     else if (q.action==='jump') {
       a.guard=false;
-      if (a.ground) {a.squat=3;a.short=!input.jump&&!input.up&&!a.boss;used=true;}
+      if (a.ground) {a.squat=3;a.short=!input.jump&&!input.up;used=true;}
       else if (a.jumps>0) {a.vy=-a.profile.airJump;a.jumps--;a.fast=false;used=true;sound('jump');}
     } else if (!a.guard) {
       if (a.ground && (hand.left || hand.right)) a.face=hand.left?-1:1;
@@ -239,6 +292,7 @@ function drive(a,input,edge) {
     if (a.ground && !a.dodge) a.vx*=a.profile.traction;
     return;
   }
+  if (a.crouch) {a.vx*=a.profile.traction;return;}
   if (dir) {
     if (a.ground) a.face=dir;
     const cap=(a.ground?a.profile.run:a.profile.air)*(input.throttle || 1);
@@ -247,7 +301,7 @@ function drive(a,input,edge) {
   } else a.vx*=a.ground?a.profile.traction:.986;
 }
 function tickPhysics(a,other) {
-  for (const key of ['inv','ledgeLock','dodge','landing','shieldStun','landingGuard']) if (a[key]>0) a[key]--;
+  for (const key of ['inv','ledgeLock','dodge','landing','shieldStun','landingGuard','techWindow','techLock','landPose']) if (a[key]>0) a[key]--;
   if (a.captor) {a.x=a.captor.x+a.captor.face*35;a.y=a.captor.y;return;}
   if (a.ledge) {if (--a.ledge===0) {a.ledgeLock=35;a.vy=2;}return;}
   if (a.squat && --a.squat===0) {
@@ -257,7 +311,7 @@ function tickPhysics(a,other) {
   if (a.stun) {a.stun--;a.vx*=a.ground?.87:.985;}
   if (a.guard) {
     a.shield=Math.max(0,a.shield-.30);
-    if (!a.shield) {a.guard=false;a.stun=75;}
+    if (!a.shield) {a.guard=false;a.stun=75;sound('break');}
   } else if (!a.stun) a.shield=Math.min(100,a.shield+.16);
   const oldY=a.y, oldX=a.x, wasGround=a.ground;
   a.vy=a.fast?a.profile.fast:Math.min(a.profile.fall,a.vy+a.profile.gravity);
@@ -271,6 +325,11 @@ function tickPhysics(a,other) {
       if (atX>=pl.x && atX<=pl.x+pl.w && a.x>=pl.x && a.x<=pl.x+pl.w && (!surface || pl.y<surface.y)) surface=pl;
     }
     if (surface) {
+      if(!wasGround && a.vy>3.5){a.landPose=Math.min(6,Math.round(a.vy*.5));sound('land');}
+      if(!wasGround && a.stun>0 && a.techWindow>0){
+        a.stun=0;a.techWindow=0;a.inv=9;a.dodge=a.techDir?15:10;a.vx=a.techDir*4.8;
+        burst(a.x,surface.y-3,'#9bfff2',6);
+      }
       a.floor=surface;a.ground=true;a.y=surface.y;a.vy=0;a.fast=false;a.jumps=1;a.airDodge=true;a.recovery=true;
       if (!wasGround && (a.move?.landing || a.helpless)) {
         a.landing=a.landingGuard && a.move?.kind!=='recovery'?3:(a.move?.landing || 12);
@@ -293,6 +352,7 @@ function tickPhysics(a,other) {
 function advanceMove(a,z,contacts) {
   const m=a.move;if (!m) return;
   m.t++;
+  if(m.t===m.startup && (m.damage||m.grab) && m.kind!=='recovery') sound('swing');
   if (m.kind==='blast' && m.t===m.startup) {
     shots.push({x:a.x+a.face*38,y:a.y-48,vx:a.face*(a.boss?6:7),boss:a.boss,life:100});sound('blast');
   }
@@ -304,6 +364,8 @@ function advanceMove(a,z,contacts) {
 }
 function out(a) {return a.x< -100 || a.x>1060 || a.y>600 || a.y< -150;}
 function endMatch(result) {
+  ArcadeAudio.sync(false);sound(result==='DRAW'?'draw':(pilot==='cpu'||result==='YOU WIN!')?'win':'lose');
+  document.querySelector('#ringside').hidden=true;document.querySelector('#resume-overlay').hidden=true;
   match=false;overlay.style.display='grid';document.querySelector('#lab').hidden=true;
   overlay.querySelector('.eyebrow').textContent='MATCH RESULT';
   overlay.querySelector('h1').textContent=result;
@@ -322,16 +384,20 @@ function checkStocks() {
     const fresh=spawn(!!i);fresh.inv=75;fresh.spawnProtection=true;fresh.y-=80;fresh.ground=false;fresh.floor=null;
     if (i) b=fresh;else p=fresh;
   }
-  if (!training && Math.min(...stocks)===0) endMatch(stocks[0]===stocks[1]?'DRAW':stocks[0]?'YOU WIN!':'GAME OVER');
+  if (!training && Math.min(...stocks)===0) {
+    const winner=stocks[0]>0?'player':'bill';
+    endMatch(stocks[0]===stocks[1]?'DRAW':pilot==='cpu'?(winner==='bill'?'BILL GATES WINS':'PLAYER WINS'):winner===pilot?'YOU WIN!':'GAME OVER');
+  }
 }
 function step() {
   if (training && pressed.reset) {restartFighters();return;}
   frame++;shake*=.8;
   const actors=[p,b], contacts=[], advancing=[];
-  for (const a of actors) {
-    const other=a===p?b:p;
+  const inputs=actors.map((a,i)=>isHuman(a)?{held:state,edge:pressed}:a.lag?{held:{},edge:{}}:aiInput(a,actors[1-i]));
+  for (let i=0;i<actors.length;i++) {
+    const a=actors[i],other=actors[1-i],{held,edge}=inputs[i];
     if (a.lag) {
-      if (a===p) {
+      if (isHuman(a)) {
         remember(a,state,pressed);
         if (a.stun && !a.di && (pressed.left || pressed.right || pressed.up || pressed.down)) {
           a.x+=3*(Number(!!pressed.right)-Number(!!pressed.left));
@@ -344,7 +410,6 @@ function step() {
       }
       a.lag--;continue;
     }
-    const {held,edge}=a===p?{held:state,edge:pressed}:aiInput(a,other);
     drive(a,held,edge);tickPhysics(a,other);
     advancing.push(a);
   }
