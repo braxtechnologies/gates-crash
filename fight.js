@@ -29,7 +29,9 @@ const moves = {
   recovery: strike(2,12,17,8,5.9,.079,72,'around',54,12)
 };
 function fighter(x, boss = false) {
-  return {x, y:platforms[0].y, vx:0, vy:0, boss, profile:boss?profiles.boss:profiles.player,
+  const rosterId=boss?lineup.enemy:lineup.player;
+  const isTech=roster[rosterId].team==='bosses';
+  return {x,y:platforms[0].y,vx:0,vy:0,boss,rosterId,isTech,shotIndex:0,profile:isTech?profiles.boss:profiles.player,
     face:boss?-1:1, ground:true, floor:platforms[0], ignoreFloor:null, jumps:1, squat:0, short:false, fast:false,
     damage:0, stun:0, lag:0, inv:0, landing:0, shieldStun:0, shield:100, guard:false, dodge:0,
     airDodge:true, recovery:true, helpless:false, move:null, capture:null, captor:null, hold:0,
@@ -46,10 +48,10 @@ function restartFighters() {
   camera={x:480,y:270,scale:1};
 }
 function reset(isTraining=false) {
-  training=isTraining; match=true; paused=false; rebinding=null;
-  setPaused(false);stocks=[3,3]; restartFighters(); previous={}; pressed={}; state={};
-  heldCodes.clear(); touchActions.clear(); acc=0;
-  overlay.style.display='none'; document.querySelector('#lab').hidden=!training;
+  introTicks=0;training=isTraining; match=true; paused=false; rebinding=null;
+  menuPadReady=false;setPaused(false);stocks=[3,3]; restartFighters(); previous={}; pressed={}; state={};
+  heldCodes.clear();touchActions.clear();readInput();pressed={};acc=0;
+  document.querySelector('.frame').classList.remove('selecting');overlay.style.display='none'; document.querySelector('#lab').hidden=!training;
   document.querySelector('#ringside').hidden=training;canvas.focus({preventScroll:true});audioStart();ArcadeAudio.sync(!document.hidden);
 }
 function blocked(a) {
@@ -61,7 +63,7 @@ function attack(a,kind) {
   if (!spec) return false;
   a.move={...spec,kind,t:0,hit:false};a.crouch=false;
   if (a.spawnProtection) {a.inv=0;a.spawnProtection=false;}
-  if (a.boss && ['jab','side','smash'].includes(kind)) {
+  if (a.isTech && ['jab','side','smash'].includes(kind)) {
     a.move.startup+=2; a.move.damage+=2; a.move.range+=6;
   }
   if (a.ground) a.vx*=kind==='dash'?.94:.43;
@@ -209,7 +211,7 @@ function aiInput(a,z) {
     const punish=z.landing>3 || (z.move && z.move.t>=z.move.startup+z.move.active);
     const threat=z.move && z.move.damage && z.move.t<z.move.startup+z.move.active && Math.abs(dy)<72 && dist<z.move.range+27;
     const missile=shots.some(q=>q.boss!==a.boss && Math.sign(a.x-q.x)===Math.sign(q.vx) && Math.abs(a.x-q.x)<106 && Math.abs(a.y-48-q.y)<48);
-    const spacing=a.boss?61:53;
+    const spacing=a.isTech?61:53;
     if(dist>spacing){
       const target=Math.max(left+12,Math.min(right-12,z.x-toward*(spacing-13)));
       dir=Math.abs(target-a.x)>7?Math.sign(target-a.x):0;
@@ -230,14 +232,14 @@ function aiInput(a,z) {
         const roll=Math.random();
         held.up=dy< -38 || (dy<10 && z.stun>4 && roll<.35);
         held.down=!held.up && (dy>29 || (a.ground && roll<.29));
-        if(a.ground && (punish||z.damage>85) && roll<(a.boss?.72:.58)) edge.smash=true;
+        if(a.ground && (punish||z.damage>85) && roll<(a.isTech?.72:.58)) edge.smash=true;
         else if(a.ground && dist<42 && !held.up && !held.down && roll>.86) edge.grab=true;
         else edge.hit=true;
         if(!held.up&&!held.down) dir=dist>48?toward:0;
         if(a.ground && rearRoom>100 && !punish && roll>.73) a.aiRetreat=6;
-      } else if(a.ground && dist>86 && dist<200 && Math.abs(dy)<60 && !a.aiApproach && Math.random()<(a.boss?.26:.55)){
+      } else if(a.ground && dist>86 && dist<200 && Math.abs(dy)<60 && !a.aiApproach && Math.random()<(a.isTech?.26:.55)){
         edge.jump=true;a.aiApproach=48;dir=toward;
-      } else if(dist>175 && dist<450 && Math.abs(dy)<67 && Math.random()<(a.boss?.50:.30)){
+      } else if(dist>175 && dist<450 && Math.abs(dy)<67 && Math.random()<(a.isTech?.50:.30)){
         edge.special=true;
       } else if(!a.ground && dy>25 && Math.abs(dx)<55 && a.vy>1) edge.down=true;
       if(Object.keys(edge).length||held.guard) a.aiWait=cfg.delay;
@@ -354,7 +356,10 @@ function advanceMove(a,z,contacts) {
   m.t++;
   if(m.t===m.startup && (m.damage||m.grab) && m.kind!=='recovery') sound('swing');
   if (m.kind==='blast' && m.t===m.startup) {
-    shots.push({x:a.x+a.face*38,y:a.y-48,vx:a.face*(a.boss?6:7),boss:a.boss,life:100});sound('blast');
+    const variants=RosterMoves[a.rosterId].variants;
+    const variant=variants[a.shotIndex++ % variants.length];
+    shots.push({x:a.x+a.face*38,y:a.y-48,vx:a.face*variant.speed,boss:a.boss,variant,life:100});
+    sound('blast');
   }
   if ((m.damage || m.grab) && !m.hit && m.t>=m.startup && m.t<m.startup+m.active && overlaps(hitbox(a,m),z)) {
     const dir=m.zone==='back'?-a.face:['around','sweep','up','down'].includes(m.zone)?Math.sign(z.x-a.x)||a.face:a.face;
@@ -364,13 +369,14 @@ function advanceMove(a,z,contacts) {
 }
 function out(a) {return a.x< -100 || a.x>1060 || a.y>600 || a.y< -150;}
 function endMatch(result) {
+  menuPadReady=false;
   ArcadeAudio.sync(false);sound(result==='DRAW'?'draw':(pilot==='cpu'||result==='YOU WIN!')?'win':'lose');
   document.querySelector('#ringside').hidden=true;document.querySelector('#resume-overlay').hidden=true;
-  match=false;overlay.style.display='grid';document.querySelector('#lab').hidden=true;
+  match=false;document.querySelector('.frame').classList.add('selecting');overlay.style.display='grid';document.querySelector('#lab').hidden=true;
   overlay.querySelector('.eyebrow').textContent='MATCH RESULT';
   overlay.querySelector('h1').textContent=result;
-  overlay.querySelector('p').textContent='Choose an arena or play the rematch.';
-  start.textContent='REMATCH';start.focus({preventScroll:true});
+
+  start.textContent='REMATCH';showSetup('stage',false,result);start.focus({preventScroll:true});
 }
 function checkStocks() {
   const fallen=[p,b].map(out);
@@ -381,12 +387,12 @@ function checkStocks() {
     if (!training) stocks[i]--;
     shots=shots.filter(q=>q.boss!==old.boss);
     burst(Math.max(10,Math.min(950,old.x)),Math.max(14,Math.min(524,old.y)),old.boss?'#98c9ff':'#ffe479',24);
-    const fresh=spawn(!!i);fresh.inv=75;fresh.spawnProtection=true;fresh.y-=80;fresh.ground=false;fresh.floor=null;
+    const fresh=spawn(!!i);fresh.shotIndex=old.shotIndex;fresh.inv=75;fresh.spawnProtection=true;fresh.y-=80;fresh.ground=false;fresh.floor=null;
     if (i) b=fresh;else p=fresh;
   }
   if (!training && Math.min(...stocks)===0) {
     const winner=stocks[0]>0?'player':'bill';
-    endMatch(stocks[0]===stocks[1]?'DRAW':pilot==='cpu'?(winner==='bill'?'BILL GATES WINS':'PLAYER WINS'):winner===pilot?'YOU WIN!':'GAME OVER');
+    endMatch(stocks[0]===stocks[1]?'DRAW':pilot==='cpu'?(roster[winner==='bill'?lineup.enemy:lineup.player].name+' wins'):winner===pilot?'YOU WIN!':'GAME OVER');
   }
 }
 function step() {
@@ -430,7 +436,9 @@ function step() {
   else if (grabs.length===2) for (const c of grabs) {c.m.hit=true;c.a.vx=-c.a.face*2.5;}
   for (const q of shots) {
     q.x+=q.vx;q.life--;const z=q.boss?p:b;
-    if (overlaps({x:q.x-9,y:q.y-7,w:18,h:14},z) && impact(z,q.boss?b:p,moves.shot,Math.sign(q.vx),true)) q.life=0;
+    const shot=q.variant || moves.shot;
+    const w=shot.width || 18,h=shot.height || 14;
+    if(overlaps({x:q.x-w/2,y:q.y-h/2,w,h},z) && impact(z,q.boss?b:p,{...moves.shot,damage:shot.damage,kind:'shot'},Math.sign(q.vx),true)) q.life=0;
   }
   shots=shots.filter(q=>q.life>0 && q.x>-110 && q.x<1070);
   for (const q of particles) {q.x+=q.vx;q.y+=q.vy;q.vy+=.12;q.life--;}
