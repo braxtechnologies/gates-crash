@@ -126,5 +126,17 @@ const ArcadeAudio = (() => {
 
   window.addEventListener('blur', () => sync(false));
   document.addEventListener('visibilitychange', () => { if (document.hidden) sync(false); });
-  return {start, sync, effect, levels};
+  function countIn(go) {
+    if (!context || !effects || document.hidden) return;
+    const now=context.currentTime, tone=context.createOscillator(), envelope=context.createGain();
+    const length=go?.23:.09;
+    tone.type='triangle';tone.frequency.value=go?880:440;
+    envelope.gain.setValueAtTime(.0001,now);
+    envelope.gain.exponentialRampToValueAtTime(.2,now+.006);
+    envelope.gain.exponentialRampToValueAtTime(.0001,now+length);
+    tone.connect(envelope);envelope.connect(effectBus);
+    tone.onended=()=>{tone.disconnect();envelope.disconnect();};
+    tone.start(now);tone.stop(now+length);
+  }
+  return {start, sync, effect, levels, countIn};
 })();

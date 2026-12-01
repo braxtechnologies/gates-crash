@@ -85,10 +85,10 @@ const Arenas = (() => {
           }
         }
         if (backdrop?.complete && backdrop.naturalWidth) {
-          ctx.drawImage(backdrop, 0, 0, 960, 540);
+          ctx.drawImage(backdrop, 0, 0, 960, 540);return true;
         } else {
           ctx.fillStyle = stage.color;
-          ctx.fillRect(0, 0, 960, 540);
+          ctx.fillRect(0, 0, 960, 540);return false;
         }
       }
     };
