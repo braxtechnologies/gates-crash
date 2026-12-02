@@ -2,7 +2,7 @@
 
 // Two animation frames per projectile. Each frame occupies a 40 × 32 atlas cell.
 const signatureShotAtlas = new Image();
-signatureShotAtlas.src = new URL('assets/projectiles/signature-shots.png', document.currentScript.src);
+signatureShotAtlas.src = new URL('assets/projectiles/signature-shots.png?v=9', document.currentScript.src);
 
 function shotVariant(id, name, cell, spriteWidth, spriteHeight, speed, damage, width, height, faceTravel = true) {
   return {id, name, cell, spriteWidth, spriteHeight, speed, damage, width, height, faceTravel};
@@ -27,8 +27,9 @@ const RosterMoves = {
   richard: {name:'GNU stampede', variants:[
     shotVariant('gnu','GNU head',5,33,28,6.6,7,28,24)
   ]},
-  bill: {name:'Pop-up window', variants:[
-    shotVariant('dialog','Pop-up window',6,34,23,6.3,6,29,20,false)
+  bill: {name:'System errors', variants:[
+    shotVariant('dialog','Pop-up window',6,34,23,6.3,6,29,20,false),
+    shotVariant('blue-screen','Blue Screen of Death',14,38,27,5.6,8,36,26,false)
   ]},
   sam: {name:'Token burst', variants:[
     shotVariant('tokens','Token burst',7,34,25,7.7,5,30,22)
@@ -59,7 +60,7 @@ function drawRosterShot(ctx, q) {
   if (signatureShotAtlas.complete && signatureShotAtlas.naturalWidth) {
     const frame = Math.floor(q.life / 5) & 1;
     const sx = (variant.cell % 7) * 40;
-    const sy = (Math.floor(variant.cell / 7) + 2 * frame) * 32;
+    const sy = Math.floor(variant.cell / 7) * 32 + frame * signatureShotAtlas.naturalHeight / 2;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(signatureShotAtlas, sx, sy, variant.spriteWidth, variant.spriteHeight, x, y, width, height);
   } else {
