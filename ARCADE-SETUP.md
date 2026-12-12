@@ -3,15 +3,16 @@
 The PC inside (or next to) the cabinet is the game host. It runs a small local server and shows the game full screen.
 **No internet is needed to play, spin the wheel, or use the staff menu.** Internet is only needed for "Get latest from GitHub".
 
-## One-time setup on the PC
-1. Install **Node.js 18 or newer** (https://nodejs.org) and **Google Chrome**. Do this before the show, while you have internet.
+## One-time setup on the PC (Windows)
+1. Install **Google Chrome** (Edge also works).
 2. Copy this whole folder to the PC, for example `C:\GatesCrash`.
-3. Double-click `start-arcade.bat` (Windows) or run `./start-arcade.sh` (Linux/macOS).
-4. Press **Ctrl+Shift+F12** on the PC keyboard to open the staff menu, then create the staff PIN (4 to 12 digits).
-5. Set your real prizes, stock and chances in the staff menu, then press **SAVE ALL SETTINGS**.
-6. To start the game automatically when the PC boots, put a shortcut to `start-arcade.bat` in the Windows Startup folder (`Win+R`, type `shell:startup`).
+3. Double-click **`setup-arcade.bat`**. It installs Node.js if it's missing (needs internet once, so do this before the show), asks whether to start the game automatically when Windows starts, then launches the game.
+4. Press **Ctrl+Shift+F12** and create the staff PIN (4 to 12 digits). Each PC has its own PIN.
+5. The wheel already has the show prizes. Adjust stock and chances in the staff menu if needed, then press **SAVE ALL SETTINGS**.
 
-To leave kiosk mode press **Alt+F4**. The server keeps running in the background with no window, and restarts by itself within a few seconds if it ever stops. Its log is in `data\server-out.log` and `data\server-err.log`. To stop it for maintenance, run `stop-arcade.bat`.
+After that, `start-arcade.bat` starts everything, and `stop-arcade.bat` stops the server for maintenance. To leave kiosk mode press **Alt+F4**. The server runs in the background with no window, and restarts by itself within a few seconds if it ever stops. Its log is in `data\server-out.log` and `data\server-err.log`.
+
+Linux/macOS: install Node.js 18+ and Chrome, then run `./start-arcade.sh`.
 
 ## Cabinet controls
 The game reads both keyboard keys and game controllers, so it works with the usual arcade encoders:
