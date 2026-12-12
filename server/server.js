@@ -288,7 +288,7 @@ async function handle(req, res) {
       if (admin && !loggedIn(req)) return send(res, 403, { error: 'A PIN is already set. Log in to change it.' });
       if (!admin && !isLocal(req)) return send(res, 403, { error: 'Set the first PIN on the server PC itself.' });
       const { pin } = await readJsonBody(req);
-      if (!/^\d{6,12}$/.test(String(pin || ''))) return send(res, 400, { error: 'PIN must be 6 to 12 digits.' });
+      if (!/^\d{4,12}$/.test(String(pin || ''))) return send(res, 400, { error: 'PIN must be 4 to 12 digits.' });
       const salt = crypto.randomBytes(16).toString('hex');
       admin = { salt, hash: hashPin(pin, salt) }; writeJson(ADMIN_FILE, admin);
       sessions.clear();
@@ -297,10 +297,10 @@ async function handle(req, res) {
 
     if (p === '/api/admin/login' && m === 'POST') {
       if (!admin) return send(res, 400, { error: 'No PIN set yet.' });
-      if (Date.now() < lockedUntil) return send(res, 429, { error: 'Too many tries. Wait a minute.' });
+      if (Date.now() < lockedUntil) return send(res, 429, { error: 'Too many tries. Wait 5 minutes.' });
       const { pin } = await readJsonBody(req);
       const ok = crypto.timingSafeEqual(Buffer.from(hashPin(pin || '', admin.salt), 'hex'), Buffer.from(admin.hash, 'hex'));
-      if (!ok) { if (++failures >= 5) { failures = 0; lockedUntil = Date.now() + 60e3; } return send(res, 401, { error: 'Wrong PIN.' }); }
+      if (!ok) { if (++failures >= 5) { failures = 0; lockedUntil = Date.now() + 5 * 60e3; } return send(res, 401, { error: 'Wrong PIN.' }); }
       failures = 0;
       const token = crypto.randomBytes(24).toString('hex');
       sessions.set(token, Date.now() + 8 * 3600e3);

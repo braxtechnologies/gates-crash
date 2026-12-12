@@ -7,7 +7,7 @@ The PC inside (or next to) the cabinet is the game host. It runs a small local s
 1. Install **Node.js 18 or newer** (https://nodejs.org) and **Google Chrome**. Do this before the show, while you have internet.
 2. Copy this whole folder to the PC, for example `C:\GatesCrash`.
 3. Double-click `start-arcade.bat` (Windows) or run `./start-arcade.sh` (Linux/macOS).
-4. Press **Ctrl+Shift+F12** on the PC keyboard to open the staff menu, then create the staff PIN (6 to 12 digits).
+4. Press **Ctrl+Shift+F12** on the PC keyboard to open the staff menu, then create the staff PIN (4 to 12 digits).
 5. Set your real prizes, stock and chances in the staff menu, then press **SAVE ALL SETTINGS**.
 6. To start the game automatically when the PC boots, put a shortcut to `start-arcade.bat` in the Windows Startup folder (`Win+R`, type `shell:startup`).
 
@@ -27,7 +27,7 @@ The game reads both keyboard keys and game controllers, so it works with the usu
 ## The secret staff menu
 - On the PC: **Ctrl+Shift+F12**, or open `http://localhost:8080/admin`.
 - From a phone or laptop on the same network: start the server with `node server/server.js --admin-lan` and open `http://<PC-IP>:8080/admin`. Only do this on a private network you control; the PIN is the only lock.
-- Five wrong PINs lock the menu for a minute.
+- Five wrong PINs lock the menu for 5 minutes.
 
 ## Emergency updates
 - **Settings** (prizes, difficulty, volume, banner message) apply within 10 seconds, without restarting anything.

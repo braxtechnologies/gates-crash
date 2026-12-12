@@ -84,7 +84,7 @@ td input{width:100%}td input[type=checkbox]{width:auto}td input[type=color]{widt
 
   <section>
     <h2>Change staff PIN</h2>
-    <form id="pin-form" class="row"><input id="new-pin" type="password" inputmode="numeric" placeholder="New PIN (6-12 digits)" maxlength="12"><button>CHANGE PIN</button></form>
+    <form id="pin-form" class="row"><input id="new-pin" type="password" inputmode="numeric" placeholder="New PIN (4-12 digits)" maxlength="12"><button>CHANGE PIN</button></form>
   </section>
 </div>
 </main>
@@ -103,7 +103,7 @@ async function boot(){
   const st=await api('/api/admin/status');
   if(st.loggedIn)return openApp();
   $('#login').style.display='block';
-  if(!st.pinSet){$('#login-title').textContent='Create the staff PIN';$('#login-help').textContent='First run: choose a 6 to 12 digit PIN. Only share it with staff.';}
+  if(!st.pinSet){$('#login-title').textContent='Create the staff PIN';$('#login-help').textContent='First run: choose a 4 to 12 digit PIN. Only share it with staff.';}
   $('#login-form').onsubmit=async e=>{e.preventDefault();
     try{
       if(!st.pinSet)await api('/api/admin/setup',{method:'POST',body:JSON.stringify({pin:$('#pin').value})});
