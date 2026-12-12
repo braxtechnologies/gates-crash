@@ -55,8 +55,39 @@ const Arcade = (() => {
     }
     return false;
   }
+  // ---------- attract mode: CPU demo matches while nobody plays ----------
+  let attract = false, attractTimer = null;
+  const attractLabel = document.createElement('div');
+  attractLabel.id = 'attract-label'; attractLabel.hidden = true;
+  attractLabel.textContent = 'PRESS ANY BUTTON TO PLAY';
+  document.body.append(attractLabel);
+  function startAttract() {
+    if (match || wheelOpen) return;
+    const ids = Object.keys(roster);
+    const heroes = ids.filter(id => roster[id].team === 'heroes'), bosses = ids.filter(id => roster[id].team === 'bosses');
+    const pick = list => list[Math.floor(Math.random() * list.length)];
+    lineup.player = pick(heroes); lineup.enemy = pick(bosses);
+    const cards = document.querySelectorAll('.arena-card');
+    if (cards.length) cards[Math.floor(Math.random() * cards.length)].click();
+    try { updatePilotLabels(); restartFighters(); } catch {}
+    showSetup('stage', false);
+    attract = true; attractLabel.hidden = false;
+    document.querySelector('#watch').click();
+  }
+  function stopAttract() {
+    if (!attract) return;
+    // Reload gives a clean title screen with the player's saved choices.
+    location.reload();
+  }
+  function attractInput(e) { if (attract) { e.preventDefault?.(); e.stopImmediatePropagation?.(); stopAttract(); } }
+  addEventListener('keydown', attractInput, true);
+  addEventListener('pointerdown', attractInput, true);
+
   function idleTick() {
-    if (padActive()) touched();
+    if (padActive()) { if (attract) return stopAttract(); touched(); }
+    if (attract) return;
+    const attractAfter = (settings?.kiosk?.attractSeconds ?? 45) * 1000;
+    if (attractAfter && !match && !wheelOpen && setupPanel.dataset.page === 'player' && Date.now() - lastInput >= attractAfter) { startAttract(); return; }
     const limit = (settings?.kiosk?.idleResetSeconds ?? 90) * 1000;
     if (!limit || Date.now() - lastInput < limit) return;
     if (wheelOpen) { closeWheel(); touched(); return; }
@@ -72,6 +103,9 @@ const Arcade = (() => {
   style.textContent = `
   #arcade-banner{position:fixed;top:0;left:0;right:0;z-index:50;background:#ffe479;color:#2b1a10;font:900 18px Consolas,monospace;text-align:center;padding:8px}
   #arcade-banner[hidden]{display:none}
+  #attract-label{position:fixed;left:50%;bottom:8vh;transform:translateX(-50%);z-index:45;background:#ffe479;color:#2b1a10;font:900 clamp(20px,3.4vw,44px) Consolas,monospace;padding:10px 26px;border:5px outset #fff5c9;white-space:nowrap;animation:attractBlink 1.1s steps(2) infinite;pointer-events:none}
+  #attract-label[hidden]{display:none}
+  @keyframes attractBlink{50%{opacity:.25}}
   #prize-wheel{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:#120a10e6;font-family:Consolas,"Courier New",monospace;color:#fff4d2}
   #prize-wheel[hidden]{display:none}
   #prize-wheel .box{text-align:center;max-width:94vw}
@@ -209,6 +243,7 @@ const Arcade = (() => {
   if (typeof originalEnd === 'function') {
     window.endMatch = function (result) {
       originalEnd.apply(this, arguments);
+      if (attract) { clearTimeout(attractTimer); attractTimer = setTimeout(() => { attract = false; startAttract(); }, 5000); return; }
       if (result === 'YOU WIN!' && !training && pilot !== 'cpu') setTimeout(onWin, 1200);
     };
   }

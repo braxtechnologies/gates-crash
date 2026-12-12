@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS = {
   version: 1,
   message: '',
   game: { defaultDifficulty: 'normal', lockDifficulty: false, music: 46, effects: 78, hideTraining: true, hideWatch: false, hideBrandLink: true },
-  kiosk: { idleResetSeconds: 90 },
+  kiosk: { idleResetSeconds: 90, attractSeconds: 45 },
   wheel: {
     enabled: true,
     minDifficulty: 'normal',
@@ -76,7 +76,7 @@ function cleanSettings(input) {
     music: clampInt(g.music, 0, 100, 46), effects: clampInt(g.effects, 0, 100, 78),
     hideTraining: !!g.hideTraining, hideWatch: !!g.hideWatch, hideBrandLink: !!g.hideBrandLink
   };
-  s.kiosk = { idleResetSeconds: clampInt(input.kiosk?.idleResetSeconds, 0, 3600, 90) };
+  s.kiosk = { idleResetSeconds: clampInt(input.kiosk?.idleResetSeconds, 0, 3600, 90), attractSeconds: clampInt(input.kiosk?.attractSeconds, 0, 3600, 45) };
   const w = input.wheel || {};
   const seen = new Set();
   const prizes = (Array.isArray(w.prizes) ? w.prizes : []).slice(0, 16).map((p, i) => {

@@ -65,6 +65,7 @@ td input{width:100%}td input[type=checkbox]{width:auto}td input[type=color]{widt
       <label>Music <input id="music" type="range" min="0" max="100"></label>
       <label>Effects <input id="effects" type="range" min="0" max="100"></label>
       <label>Back to title after idle (seconds, 0 = never) <input id="idle" type="number" min="0" max="3600" style="width:80px"></label>
+      <label>Demo match on the title screen after (seconds, 0 = off) <input id="attract" type="number" min="0" max="3600" style="width:80px"></label>
     </div>
     <div class="row">
       <label><input type="checkbox" id="hide-training"> Hide TRAINING button</label>
@@ -122,7 +123,7 @@ function fill(){
   $('#message').value=s.message||'';
   $('#wheel-enabled').checked=w.enabled;$('#wheel-min').value=w.minDifficulty;$('#ticket-minutes').value=w.ticketMinutes;
   $('#difficulty').value=g.defaultDifficulty;$('#lock-difficulty').checked=g.lockDifficulty;
-  $('#music').value=g.music;$('#effects').value=g.effects;$('#idle').value=s.kiosk.idleResetSeconds;
+  $('#music').value=g.music;$('#effects').value=g.effects;$('#idle').value=s.kiosk.idleResetSeconds;$('#attract').value=s.kiosk.attractSeconds??45;
   $('#hide-training').checked=g.hideTraining;$('#hide-watch').checked=g.hideWatch;$('#hide-brand').checked=g.hideBrandLink;
   renderPrizes(w.prizes);
 }
@@ -153,7 +154,7 @@ $('#save').onclick=async()=>{
   const s={...settings,message:$('#message').value,
     game:{defaultDifficulty:$('#difficulty').value,lockDifficulty:$('#lock-difficulty').checked,music:+$('#music').value,effects:+$('#effects').value,
       hideTraining:$('#hide-training').checked,hideWatch:$('#hide-watch').checked,hideBrandLink:$('#hide-brand').checked},
-    kiosk:{idleResetSeconds:+$('#idle').value},
+    kiosk:{idleResetSeconds:+$('#idle').value,attractSeconds:+$('#attract').value},
     wheel:{enabled:$('#wheel-enabled').checked,minDifficulty:$('#wheel-min').value,ticketMinutes:+$('#ticket-minutes').value,prizes:readPrizes()}};
   try{settings=await api('/api/admin/settings',{method:'POST',body:JSON.stringify(s)});fill();flash('Saved. The cabinet picks it up within 10 seconds.');}catch(e){flash(e.message,false);}
 };

@@ -18,6 +18,9 @@ The game reads both keyboard keys and game controllers, so it works with the usu
 - **Encoder in keyboard mode**: map the stick to A/D (left/right), W/S or arrows, and buttons to J (hit), I (smash), K (special), L (shield), U (grab), Space (jump), P (pause). Keys can be remapped in CONTROLS / REMAP.
 - **Encoder in gamepad (XInput) mode**: works with no changes (A jump, X attack, Y smash, B special, LB grab, RT shield, Start).
 
+## Attract mode
+When nobody touches the cabinet for 45 seconds on the title screen, a CPU demo match plays with "PRESS ANY BUTTON TO PLAY". Any button returns to the title screen. Change the delay (or set 0 to turn it off) in the staff menu under Game settings.
+
 ## The prize wheel
 - A player who **beats the CPU** (not training, not watch mode) at or above the minimum difficulty gets one spin.
 - The PC picks the prize, not the browser, and every spin is logged with a 6-character claim code.
