@@ -86,6 +86,12 @@ const Arcade = (() => {
   function idleTick() {
     if (padActive()) { if (attract) return stopAttract(); touched(); }
     if (attract) return;
+    if (staffOpen) {
+      // Staff walked away: log out and close after the idle limit (at least 60 s).
+      const staffLimit = Math.max(60, settings?.kiosk?.idleResetSeconds || 90) * 1000;
+      if (Date.now() - lastInput > staffLimit) { api('/api/admin/logout', {}).catch(() => {}); closeStaff(); }
+      return;
+    }
     const attractAfter = (settings?.kiosk?.attractSeconds ?? 45) * 1000;
     if (attractAfter && !match && !wheelOpen && setupPanel.dataset.page === 'player' && Date.now() - lastInput >= attractAfter) { startAttract(); return; }
     const limit = (settings?.kiosk?.idleResetSeconds ?? 90) * 1000;
@@ -261,5 +267,157 @@ const Arcade = (() => {
   setInterval(fetchSettings, 10000);
   setInterval(idleTick, 1000);
   (function loop() { wheelPad(); requestAnimationFrame(loop); })();
-  return { fetchSettings, onWin };
+
+  // ---------- staff menu from the cabinet (no keyboard needed) ----------
+  // Hold PAUSE/Start for 5 seconds on any menu screen -> on-screen PIN pad -> joystick quick panel.
+  const staff = document.createElement('div');
+  staff.id = 'cabinet-staff'; staff.hidden = true;
+  document.body.append(staff);
+  const staffStyle = document.createElement('style');
+  staffStyle.textContent = `
+  #cabinet-staff{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#120a10f0;font-family:Consolas,"Courier New",monospace;color:#fff4d2}
+  #cabinet-staff[hidden]{display:none}
+  #cabinet-staff .box{background:#2c1c26;border:4px solid #ffe479;padding:22px 28px;min-width:min(520px,92vw);max-height:92vh;overflow:auto;text-align:center}
+  #cabinet-staff h2{margin:0 0 10px;color:#ffe479;font-size:clamp(22px,3vw,34px)}
+  #cabinet-staff .dots{font-size:40px;letter-spacing:.4em;min-height:52px}
+  #cabinet-staff .pad{display:grid;grid-template-columns:repeat(3,90px);gap:10px;justify-content:center;margin:12px 0}
+  #cabinet-staff button{font:900 22px Consolas,monospace;padding:12px;background:#fff4d2;color:#2b1a10;border:4px outset #fff5c9}
+  #cabinet-staff button:focus{outline:5px solid #ff4d6d;outline-offset:2px;background:#ffe479}
+  #cabinet-staff .list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  #cabinet-staff .list button{font-size:18px;text-align:left}
+  #cabinet-staff .msg{min-height:24px;color:#ffb3c1;margin:6px 0}
+  #cabinet-staff .hint{font-size:13px;color:#bba7b0;margin-top:10px}`;
+  document.head.append(staffStyle);
+  let staffOpen = false, pinEntry = '', staffSettings = null;
+  const api = async (path, body) => {
+    const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-GC-Admin': '1', 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'Not available');
+    return data;
+  };
+  function staffButtons() { return [...staff.querySelectorAll('button')].filter(b => !b.disabled); }
+  function staffMove(dx, dy) {
+    const list = staffButtons(), cur = document.activeElement;
+    if (!list.includes(cur)) { list[0]?.focus(); return; }
+    const r0 = cur.getBoundingClientRect(), x = r0.x + r0.width / 2, y = r0.y + r0.height / 2;
+    let best = null, score = Infinity;
+    for (const b of list) {
+      if (b === cur) continue;
+      const r = b.getBoundingClientRect(), cx = r.x + r.width / 2 - x, cy = r.y + r.height / 2 - y;
+      const ahead = cx * dx + cy * dy, across = Math.abs(cx * dy - cy * dx);
+      if (ahead < 2) continue;
+      const cost = ahead + across * 2.5;
+      if (cost < score) { best = b; score = cost; }
+    }
+    best?.focus();
+  }
+  function closeStaff() { staffOpen = false; staff.hidden = true; staff.replaceChildren(); pinEntry = ''; touched(); document.querySelector('#start')?.focus({ preventScroll: true }); }
+  function el(tag, text, onclick) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (onclick) { e.type = 'button'; e.onclick = onclick; } return e; }
+
+  async function openStaff() {
+    if (staffOpen || match || wheelOpen) return;
+    if (attract) return stopAttract();
+    staffOpen = true; staff.hidden = false;
+    let status;
+    try { status = await api('/api/admin/status'); } catch { status = null; }
+    if (!status) return showStaffMessage('Staff menu is only available on the game PC.');
+    if (!status.pinSet) return showStaffMessage('No staff PIN yet. Set one with a keyboard: Ctrl+Shift+F12.');
+    if (status.loggedIn) return showPanel();
+    showPinPad();
+  }
+  function showStaffMessage(text) {
+    const box = el('div'); box.className = 'box';
+    box.append(el('h2', 'Staff menu'), el('p', text), el('button', 'CLOSE', closeStaff));
+    staff.replaceChildren(box); box.querySelector('button').focus();
+  }
+  function showPinPad(message = '') {
+    const box = el('div'); box.className = 'box';
+    const dots = el('div', '•'.repeat(pinEntry.length)); dots.className = 'dots';
+    const msg = el('div', message); msg.className = 'msg';
+    const pad = el('div'); pad.className = 'pad';
+    const press = d => { if (pinEntry.length < 12) { pinEntry += d; dots.textContent = '•'.repeat(pinEntry.length); } };
+    for (const d of ['1', '2', '3', '4', '5', '6', '7', '8', '9']) pad.append(el('button', d, () => press(d)));
+    pad.append(el('button', '⌫', () => { pinEntry = pinEntry.slice(0, -1); dots.textContent = '•'.repeat(pinEntry.length); }));
+    pad.append(el('button', '0', () => press('0')));
+    pad.append(el('button', 'OK', async () => {
+      try { await api('/api/admin/login', { pin: pinEntry }); pinEntry = ''; showPanel(); }
+      catch (e) { pinEntry = ''; showPinPad(e.message); }
+    }));
+    const hint = el('div', 'Stick to move · A / J to press · B / K to cancel'); hint.className = 'hint';
+    box.append(el('h2', 'Staff PIN'), dots, msg, pad, el('button', 'CANCEL', closeStaff), hint);
+    staff.replaceChildren(box); pad.querySelector('button').focus();
+  }
+  async function showPanel(message = '') {
+    try { staffSettings = await api('/api/admin/settings'); } catch (e) { return showPinPad(e.message); }
+    let tickets = [];
+    try { tickets = (await api('/api/admin/tickets')).filter(t => t.code && !t.redeemed).slice(0, 6); } catch {}
+    const s = staffSettings;
+    const box = el('div'); box.className = 'box';
+    const msg = el('div', message); msg.className = 'msg';
+    const list = el('div'); list.className = 'list';
+    const save = async text => { try { staffSettings = await api('/api/admin/settings', staffSettings); showPanel(text); } catch (e) { showPanel(e.message); } };
+    const order = ['easy', 'normal', 'hard'];
+    list.append(
+      el('button', `Prize wheel: ${s.wheel.enabled ? 'ON' : 'OFF'}`, () => { s.wheel.enabled = !s.wheel.enabled; save('Prize wheel ' + (s.wheel.enabled ? 'on' : 'off')); }),
+      el('button', `Difficulty: ${s.game.defaultDifficulty.toUpperCase()} (press to change)`, () => { s.game.defaultDifficulty = order[(order.indexOf(s.game.defaultDifficulty) + 1) % 3]; s.game.lockDifficulty = true; save('Difficulty saved'); }),
+      el('button', `Music volume: ${s.game.music} (press to change)`, () => { s.game.music = (s.game.music + 25) > 100 ? 0 : s.game.music + 25; save('Music volume saved'); }),
+      el('button', `Effects volume: ${s.game.effects} (press to change)`, () => { s.game.effects = (s.game.effects + 25) > 100 ? 0 : s.game.effects + 25; save('Effects volume saved'); }),
+      el('button', 'Reload the game', async () => { try { await api('/api/admin/reload', {}); } catch {} location.reload(); })
+    );
+    const stockLine = s.wheel.prizes.map(p => `${p.label}: ${p.stock === null ? '∞' : p.stock}`).join(' · ');
+    const stock = el('p', 'Stock: ' + stockLine); stock.className = 'hint';
+    const tlist = el('div'); tlist.className = 'list';
+    if (tickets.length) {
+      tlist.append(el('p', 'Tickets not given out yet (press to mark given out):'));
+      for (const t of tickets) tlist.append(el('button', `${t.code} · ${t.label}`, async () => { try { await api('/api/admin/redeem', { code: t.code }); showPanel(t.code + ' marked as given out'); } catch (e) { showPanel(e.message); } }));
+    }
+    const out = el('button', 'LOG OUT AND CLOSE', async () => { try { await api('/api/admin/logout', {}); } catch {} closeStaff(); });
+    const hint = el('div', 'Full settings: keyboard Ctrl+Shift+F12 on the PC'); hint.className = 'hint';
+    box.append(el('h2', 'Staff menu'), msg, list, stock, tlist, el('br'), out, hint);
+    staff.replaceChildren(box); list.querySelector('button').focus();
+  }
+
+  // Input while the staff overlay is open (keyboard + gamepad); it swallows everything.
+  addEventListener('keydown', e => {
+    if (!staffOpen) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return;
+    const k = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }[e.code];
+    if (k) return staffMove(...k);
+    if (['Enter', 'KeyJ', 'Space'].includes(e.code)) return document.activeElement?.click();
+    if (/^Digit\d$/.test(e.code)) { const b = staffButtons().find(b => b.textContent === e.code.slice(5)); b?.click(); return; }
+    if (['Escape', 'KeyK'].includes(e.code)) closeStaff();
+  }, true);
+  let staffPadPrev = {};
+  function staffPad() {
+    const pad = [...(navigator.getGamepads?.() || [])].find(Boolean);
+    if (!pad) return;
+    const b = n => !!pad.buttons[n]?.pressed;
+    const now = { up: b(12) || pad.axes[1] < -.55, down: b(13) || pad.axes[1] > .55, left: b(14) || pad.axes[0] < -.55, right: b(15) || pad.axes[0] > .55, ok: b(0), back: b(1) };
+    if (staffOpen) {
+      const dirs = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+      for (const key of Object.keys(now)) {
+        if (!now[key] || staffPadPrev[key]) continue;
+        if (dirs[key]) staffMove(...dirs[key]); else if (key === 'ok') document.activeElement?.click(); else closeStaff();
+        break;
+      }
+    }
+    staffPadPrev = now;
+  }
+  // Secret: hold PAUSE (key) or Start (gamepad) for 5 seconds while not in a match.
+  let holdSince = 0, keyHeld = false;
+  addEventListener('keydown', e => { if (e.code === (bindings?.pause || 'KeyP')) keyHeld = true; });
+  addEventListener('keyup', e => { if (e.code === (bindings?.pause || 'KeyP')) keyHeld = false; });
+  function secretHold() {
+    const padStart = [...(navigator.getGamepads?.() || [])].some(p => p && p.buttons[9]?.pressed);
+    const holding = (keyHeld || padStart) && !match && !wheelOpen && !staffOpen;
+    if (!holding) { holdSince = 0; return; }
+    if (!holdSince) holdSince = performance.now();
+    else if (performance.now() - holdSince > 5000) { holdSince = 0; keyHeld = false; openStaff(); }
+  }
+  const originalPoll2 = window.pollCabinetMenu;
+  window.pollCabinetMenu = function () { if (staffOpen) { menuPadReady = false; return; } return originalPoll2.apply(this, arguments); };
+  (function staffLoop() { staffPad(); secretHold(); requestAnimationFrame(staffLoop); })();
+
+  return { fetchSettings, onWin, openStaff };
 })();

@@ -29,6 +29,7 @@ When nobody touches the cabinet for 45 seconds on the title screen, a CPU demo m
 - A prize at 0 stock leaves the wheel automatically. Download all tickets as CSV for reporting.
 
 ## The secret staff menu
+- **From the cabinet, no keyboard needed:** on any menu screen (not during a fight), hold **PAUSE/Start for 5 seconds**. An on-screen PIN pad opens. Use the stick and A to enter the PIN. The quick menu can turn the prize wheel on or off, change difficulty and volume, mark tickets as given out and reload the game. It logs out by itself if left alone.
 - On the PC: **Ctrl+Shift+F12**, or open `http://localhost:8080/admin`.
 - From a phone or laptop on the same network: start the server with `node server/server.js --admin-lan` and open `http://<PC-IP>:8080/admin`. Only do this on a private network you control; the PIN is the only lock.
 - Five wrong PINs lock the menu for 5 minutes.
