@@ -250,7 +250,7 @@ const Arcade = (() => {
     window.endMatch = function (result) {
       originalEnd.apply(this, arguments);
       if (attract) { clearTimeout(attractTimer); attractTimer = setTimeout(() => { attract = false; startAttract(); }, 5000); return; }
-      if (result === 'YOU WIN!' && !training && pilot !== 'cpu') setTimeout(onWin, 1200);
+      if (result === 'YOU WIN!' && !training && pilot !== 'cpu') setTimeout(onWin, 2800);
     };
   }
 
