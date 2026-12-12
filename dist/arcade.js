@@ -112,7 +112,7 @@ const Arcade = (() => {
   #attract-label{position:fixed;left:50%;bottom:8vh;transform:translateX(-50%);z-index:45;background:#ffe479;color:#2b1a10;font:900 clamp(20px,3.4vw,44px) Consolas,monospace;padding:10px 26px;border:5px outset #fff5c9;white-space:nowrap;animation:attractBlink 1.1s steps(2) infinite;pointer-events:none}
   #attract-label[hidden]{display:none}
   @keyframes attractBlink{50%{opacity:.25}}
-  #prize-wheel{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:#120a10e6;font-family:Consolas,"Courier New",monospace;color:#fff4d2}
+  #prize-wheel{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:linear-gradient(#0b1530b8,#120a10cc),url(assets/wheel-bg.webp) center/cover #120a10;font-family:Consolas,"Courier New",monospace;color:#fff4d2}
   #prize-wheel[hidden]{display:none}
   #prize-wheel .box{text-align:center;max-width:94vw}
   #prize-wheel h2{font-size:clamp(28px,5vw,56px);margin:0 0 8px;color:#ffe479;text-shadow:3px 3px #6b1830;letter-spacing:-.03em}
