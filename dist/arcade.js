@@ -128,6 +128,20 @@ const Arcade = (() => {
   `;
   document.head.append(style);
 
+  // ---------- cabinet layout: the game fills the screen, page extras hidden ----------
+  if (kiosk) {
+    document.body.classList.add('kiosk');
+    const kioskStyle = document.createElement('style');
+    kioskStyle.textContent = `
+    body.kiosk{overflow:hidden;cursor:none}
+    body.kiosk main{max-width:none;padding:0;height:100vh;display:grid;place-items:center}
+    body.kiosk .top,body.kiosk .touch,body.kiosk .mix,body.kiosk .info,body.kiosk .gamepad-help,
+    body.kiosk #cabinet-fullscreen,body.kiosk #menu,body.kiosk #ringside,body.kiosk #lab{display:none!important}
+    body.kiosk .frame{width:min(100vw,calc((100vh - 12px) * 16 / 9 + 12px));margin:0;box-shadow:none}
+    body.kiosk .frame canvas{width:100%;height:auto}`;
+    document.head.append(kioskStyle);
+  }
+
   const root = document.createElement('div');
   root.id = 'prize-wheel'; root.hidden = true;
   root.innerHTML = `<div class="box"><h2>YOU WON A SPIN!</h2><p class="hint">Press A, J or Enter to spin the wheel</p>
