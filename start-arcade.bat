@@ -1,10 +1,14 @@
 @echo off
 REM Gates Crash arcade launcher for Windows.
-REM Starts the local game server, then opens the game full screen in kiosk mode.
+REM Starts the game server in the background (it restarts itself if it stops), then opens the game full screen.
 cd /d "%~dp0"
 where node >nul 2>nul || (echo Node.js is not installed. Install it from https://nodejs.org first. & pause & exit /b 1)
-start "Gates Crash server" /min node server\server.js --port 8080
-timeout /t 2 /nobreak >nul
+REM Only start the server if it isn't already answering.
+powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://localhost:8080/api/settings | Out-Null; exit 0 } catch { exit 1 }"
+if errorlevel 1 (
+  powershell -NoProfile -Command "Start-Process -WindowStyle Hidden -FilePath '%~dp0server-watchdog.bat' -WorkingDirectory '%~dp0'"
+  timeout /t 3 /nobreak >nul
+)
 set CHROME="%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if not exist %CHROME% set CHROME="%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
 if exist %CHROME% (

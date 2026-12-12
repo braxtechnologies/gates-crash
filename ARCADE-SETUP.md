@@ -11,7 +11,7 @@ The PC inside (or next to) the cabinet is the game host. It runs a small local s
 5. Set your real prizes, stock and chances in the staff menu, then press **SAVE ALL SETTINGS**.
 6. To start the game automatically when the PC boots, put a shortcut to `start-arcade.bat` in the Windows Startup folder (`Win+R`, type `shell:startup`).
 
-To leave kiosk mode press **Alt+F4**.
+To leave kiosk mode press **Alt+F4**. The server keeps running in the background with no window, and restarts by itself within a few seconds if it ever stops. Its log is in `data\server-out.log` and `data\server-err.log`. To stop it for maintenance, run `stop-arcade.bat`.
 
 ## Cabinet controls
 The game reads both keyboard keys and game controllers, so it works with the usual arcade encoders:
