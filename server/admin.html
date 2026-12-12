@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Gates Crash · Staff menu</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1d1219;color:#f6ead2;font:15px/1.45 Consolas,"Courier New",monospace}
+main{max-width:980px;margin:auto;padding:18px}h1{margin:0 0 4px;color:#ffe479}h2{margin:0 0 10px;font-size:18px;color:#ffb3c1}
+section{background:#2c1c26;border:2px solid #5b3349;padding:16px;margin:14px 0}
+label{display:block;margin:6px 0}input,select,button,textarea{font:inherit}input,select{background:#fff4d2;color:#2b1a10;border:2px inset #d8c79e;padding:5px}
+button{background:#ffe479;color:#2b1a10;border:3px outset #fff5c9;padding:7px 14px;font-weight:900;cursor:pointer}button.danger{background:#ff8f8f}button.ghost{background:#d8c9ff}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #5b3349;padding:5px;text-align:left;vertical-align:middle}
+td input{width:100%}td input[type=checkbox]{width:auto}td input[type=color]{width:46px;padding:0;height:30px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.muted{color:#bba7b0;font-size:13px}.ok{color:#b5ff9e}.err{color:#ff8f8f}
+#login,#app{display:none}.pin{font-size:28px;width:220px;letter-spacing:.3em}
+.chance{color:#bba7b0;font-size:12px}
+</style></head>
+<body><main>
+<h1>Gates Crash · Staff menu</h1>
+<p class="muted">Changes reach the cabinet within 10 seconds. Matches in progress are never interrupted.</p>
+<p id="flash" aria-live="polite"></p>
+
+<section id="login">
+  <h2 id="login-title">Enter staff PIN</h2>
+  <p id="login-help" class="muted"></p>
+  <form id="login-form" class="row"><input class="pin" id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" required><button>OK</button></form>
+</section>
+
+<div id="app">
+  <section>
+    <h2>Quick actions</h2>
+    <div class="row">
+      <button id="save">SAVE ALL SETTINGS</button>
+      <button id="reload" class="ghost">RELOAD CABINET SCREEN</button>
+      <a href="/" ><button type="button" class="ghost">BACK TO GAME</button></a>
+      <button id="logout" class="danger">LOG OUT</button>
+    </div>
+    <label>Message banner on the cabinet (leave empty for none) <input id="message" maxlength="140" style="width:100%" placeholder="e.g. Prize desk closed until 2 PM"></label>
+  </section>
+
+  <section>
+    <h2>Prize wheel</h2>
+    <div class="row">
+      <label><input type="checkbox" id="wheel-enabled"> Wheel on</label>
+      <label>Minimum difficulty for a spin <select id="wheel-min"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+      <label>Ticket stays on screen (minutes) <input id="ticket-minutes" type="number" min="1" max="60" style="width:70px"></label>
+    </div>
+    <p class="muted">Weight sets how often a prize comes up compared to the others. Stock empty = unlimited. At 0 stock a prize leaves the wheel by itself.</p>
+    <table><thead><tr><th>Prize</th><th>Weight</th><th>Chance</th><th>Stock</th><th>Colour</th><th>"No prize"</th><th></th></tr></thead><tbody id="prizes"></tbody></table>
+    <p><button id="add-prize" class="ghost" type="button">+ ADD PRIZE</button></p>
+  </section>
+
+  <section>
+    <h2>Tickets won</h2>
+    <form id="redeem-form" class="row"><input id="redeem-code" placeholder="Claim code" maxlength="6" style="text-transform:uppercase"><button>MARK GIVEN OUT</button><a href="/api/admin/tickets.csv"><button type="button" class="ghost">DOWNLOAD CSV</button></a></form>
+    <p id="ticket-summary" class="muted"></p>
+    <table><thead><tr><th>Code</th><th>Prize</th><th>Time</th><th>Difficulty</th><th>Given out</th></tr></thead><tbody id="tickets"></tbody></table>
+  </section>
+
+  <section>
+    <h2>Game settings</h2>
+    <div class="row">
+      <label>Difficulty <select id="difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+      <label><input type="checkbox" id="lock-difficulty"> Players can't change difficulty</label>
+    </div>
+    <div class="row">
+      <label>Music <input id="music" type="range" min="0" max="100"></label>
+      <label>Effects <input id="effects" type="range" min="0" max="100"></label>
+      <label>Back to title after idle (seconds, 0 = never) <input id="idle" type="number" min="0" max="3600" style="width:80px"></label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="hide-training"> Hide TRAINING button</label>
+      <label><input type="checkbox" id="hide-watch"> Hide WATCH CPU MATCH button</label>
+      <label><input type="checkbox" id="hide-brand"> Disable website link in the header</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Emergency game update</h2>
+    <p class="muted">Upload a .zip of the game's <b>dist</b> folder. The current game is backed up first, and the cabinet reloads once no match is running.</p>
+    <div class="row"><input type="file" id="zip" accept=".zip"><button id="upload">UPLOAD UPDATE</button></div>
+    <p class="row"><button id="git-pull" class="ghost">GET LATEST FROM GITHUB (needs internet)</button></p>
+    <h2 style="margin-top:16px">Roll back</h2>
+    <div class="row"><select id="backups"></select><button id="restore" class="danger">RESTORE THIS BACKUP</button></div>
+  </section>
+
+  <section>
+    <h2>Change staff PIN</h2>
+    <form id="pin-form" class="row"><input id="new-pin" type="password" inputmode="numeric" placeholder="New PIN (6-12 digits)" maxlength="12"><button>CHANGE PIN</button></form>
+  </section>
+</div>
+</main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+let settings=null;
+function flash(text,ok=true){const f=$('#flash');f.textContent=text;f.className=ok?'ok':'err';clearTimeout(flash.t);flash.t=setTimeout(()=>f.textContent='',6000);}
+async function api(path,opts={}){
+  const r=await fetch(path,{...opts,headers:{'X-GC-Admin':'1',...(opts.body&&!(opts.body instanceof Blob)?{'Content-Type':'application/json'}:{}),...(opts.headers||{})}});
+  const data=r.headers.get('content-type')?.includes('json')?await r.json():await r.text();
+  if(!r.ok)throw new Error(data.error||data||r.statusText);
+  return data;
+}
+async function boot(){
+  const st=await api('/api/admin/status');
+  if(st.loggedIn)return openApp();
+  $('#login').style.display='block';
+  if(!st.pinSet){$('#login-title').textContent='Create the staff PIN';$('#login-help').textContent='First run: choose a 6 to 12 digit PIN. Only share it with staff.';}
+  $('#login-form').onsubmit=async e=>{e.preventDefault();
+    try{
+      if(!st.pinSet)await api('/api/admin/setup',{method:'POST',body:JSON.stringify({pin:$('#pin').value})});
+      await api('/api/admin/login',{method:'POST',body:JSON.stringify({pin:$('#pin').value})});
+      $('#login').style.display='none';openApp();
+    }catch(err){flash(err.message,false);$('#pin').value='';}
+  };
+  $('#pin').focus();
+}
+async function openApp(){
+  $('#app').style.display='block';
+  settings=await api('/api/admin/settings');fill();loadTickets();loadBackups();
+}
+function fill(){
+  const s=settings,g=s.game,w=s.wheel;
+  $('#message').value=s.message||'';
+  $('#wheel-enabled').checked=w.enabled;$('#wheel-min').value=w.minDifficulty;$('#ticket-minutes').value=w.ticketMinutes;
+  $('#difficulty').value=g.defaultDifficulty;$('#lock-difficulty').checked=g.lockDifficulty;
+  $('#music').value=g.music;$('#effects').value=g.effects;$('#idle').value=s.kiosk.idleResetSeconds;
+  $('#hide-training').checked=g.hideTraining;$('#hide-watch').checked=g.hideWatch;$('#hide-brand').checked=g.hideBrandLink;
+  renderPrizes(w.prizes);
+}
+function renderPrizes(list){
+  const body=$('#prizes');body.replaceChildren();
+  for(const p of list){
+    const tr=document.createElement('tr');tr.dataset.id=p.id;
+    tr.innerHTML='<td><input class="label" maxlength="40"></td><td><input class="weight" type="number" min="0" style="width:80px"></td><td class="chance"></td><td><input class="stock" type="number" min="0" style="width:80px" placeholder="∞"></td><td><input class="color" type="color"></td><td><input class="none" type="checkbox"></td><td><button type="button" class="danger del">✕</button></td>';
+    tr.querySelector('.label').value=p.label;tr.querySelector('.weight').value=p.weight;
+    tr.querySelector('.stock').value=p.stock===null?'':p.stock;tr.querySelector('.color').value=p.color;tr.querySelector('.none').checked=!!p.noPrize;
+    tr.querySelector('.del').onclick=()=>{tr.remove();chances();};
+    tr.oninput=chances;body.append(tr);
+  }
+  chances();
+}
+function readPrizes(){
+  return [...document.querySelectorAll('#prizes tr')].map(tr=>({id:tr.dataset.id,label:tr.querySelector('.label').value,weight:+tr.querySelector('.weight').value||0,
+    stock:tr.querySelector('.stock').value===''?null:+tr.querySelector('.stock').value,color:tr.querySelector('.color').value,noPrize:tr.querySelector('.none').checked}));
+}
+function chances(){
+  const rows=[...document.querySelectorAll('#prizes tr')];const list=readPrizes();
+  const live=p=>p.weight>0&&(p.stock===null||p.stock>0);
+  const total=list.filter(live).reduce((a,p)=>a+p.weight,0);
+  rows.forEach((tr,i)=>{tr.querySelector('.chance').textContent=live(list[i])&&total?(list[i].weight/total*100).toFixed(1)+'%':'off';});
+}
+$('#add-prize').onclick=()=>{const list=readPrizes();list.push({id:'prize'+Date.now().toString(36),label:'New prize',weight:10,stock:null,color:'#ffe479'});renderPrizes(list);};
+$('#save').onclick=async()=>{
+  const s={...settings,message:$('#message').value,
+    game:{defaultDifficulty:$('#difficulty').value,lockDifficulty:$('#lock-difficulty').checked,music:+$('#music').value,effects:+$('#effects').value,
+      hideTraining:$('#hide-training').checked,hideWatch:$('#hide-watch').checked,hideBrandLink:$('#hide-brand').checked},
+    kiosk:{idleResetSeconds:+$('#idle').value},
+    wheel:{enabled:$('#wheel-enabled').checked,minDifficulty:$('#wheel-min').value,ticketMinutes:+$('#ticket-minutes').value,prizes:readPrizes()}};
+  try{settings=await api('/api/admin/settings',{method:'POST',body:JSON.stringify(s)});fill();flash('Saved. The cabinet picks it up within 10 seconds.');}catch(e){flash(e.message,false);}
+};
+$('#reload').onclick=async()=>{try{await api('/api/admin/reload',{method:'POST'});flash('The cabinet will reload after the current match.');}catch(e){flash(e.message,false);}};
+$('#logout').onclick=async()=>{await api('/api/admin/logout',{method:'POST'});location.reload();};
+async function loadTickets(){
+  const list=await api('/api/admin/tickets');const body=$('#tickets');body.replaceChildren();
+  const won=list.filter(t=>!t.noPrize);
+  $('#ticket-summary').textContent=`${list.length} spins · ${won.length} prizes won · ${won.filter(t=>t.redeemed).length} given out`;
+  for(const t of list.slice(0,100)){
+    const tr=document.createElement('tr');
+    for(const v of [t.code||'-',t.label,new Date(t.time).toLocaleString(),t.difficulty,t.noPrize?'-':(t.redeemed?'yes':'no')]){const td=document.createElement('td');td.textContent=v;tr.append(td);}
+    body.append(tr);
+  }
+}
+setInterval(()=>{if(settings)loadTickets().catch(()=>{});},15000);
+$('#redeem-form').onsubmit=async e=>{e.preventDefault();
+  try{const t=await api('/api/admin/redeem',{method:'POST',body:JSON.stringify({code:$('#redeem-code').value})});
+    flash(`${t.code}: ${t.label} marked as given out.`);$('#redeem-code').value='';loadTickets();}catch(err){flash(err.message,false);}
+};
+async function loadBackups(){
+  const list=await api('/api/admin/backups');const sel=$('#backups');sel.replaceChildren();
+  for(const b of list){const o=document.createElement('option');o.value=o.textContent=b;sel.append(o);}
+  if(!list.length){const o=document.createElement('option');o.textContent='No backups yet';o.value='';sel.append(o);}
+}
+$('#upload').onclick=async()=>{
+  const f=$('#zip').files[0];if(!f)return flash('Choose a .zip file first.',false);
+  if(!confirm('Replace the game files with '+f.name+'? A backup is made first.'))return;
+  try{const r=await api('/api/admin/update-zip',{method:'POST',body:f,headers:{'Content-Type':'application/zip'}});flash(`Updated ${r.written} files. Backup: ${r.backup}`);loadBackups();}catch(e){flash(e.message,false);}
+};
+$('#git-pull').onclick=async()=>{
+  try{const r=await api('/api/admin/git-pull',{method:'POST'});flash('GitHub: '+(r.output||'done'));loadBackups();}catch(e){flash(e.message,false);}
+};
+$('#restore').onclick=async()=>{
+  const name=$('#backups').value;if(!name)return;
+  if(!confirm('Roll the game back to '+name+'?'))return;
+  try{await api('/api/admin/restore',{method:'POST',body:JSON.stringify({name})});flash('Restored '+name);loadBackups();}catch(e){flash(e.message,false);}
+};
+$('#pin-form').onsubmit=async e=>{e.preventDefault();
+  try{await api('/api/admin/setup',{method:'POST',body:JSON.stringify({pin:$('#new-pin').value})});flash('PIN changed. Log in again.');setTimeout(()=>location.reload(),1500);}catch(err){flash(err.message,false);}
+};
+boot().catch(e=>flash(e.message,false));
+</script>
+</body></html>
