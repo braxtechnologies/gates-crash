@@ -30,3 +30,5 @@ html:fullscreen main{max-width:min(100%,calc((100dvh - 125px) * 1.7778))}@media(
 @media(max-width:480px) and (max-height:330px){.portrait img{height:31px}}
 .signature .special-item{display:inline-flex;align-items:center;gap:.3em;margin-right:.45em;color:inherit;vertical-align:middle}
 .special-item canvas{height:1.55em;width:auto;aspect-ratio:auto;background:transparent;border:0;image-rendering:pixelated}
+/* Hyperdrive Arena art (batch 1) */
+body{background:linear-gradient(#0b1530a8,#2a1248c8),url(assets/title.webp) center/cover fixed #0b1530}
