@@ -38,11 +38,12 @@ const DEFAULT_SETTINGS = {
     minDifficulty: 'normal',
     ticketMinutes: 3,
     prizes: [
-      { id: 'sticker', label: 'Sticker pack', weight: 50, stock: null, color: '#ffe479' },
-      { id: 'shirt', label: 'T-shirt', weight: 15, stock: 20, color: '#ff8f8f' },
-      { id: 'discount', label: '10% off BraX3', weight: 30, stock: null, color: '#8fd3ff' },
-      { id: 'phone', label: 'BraX3 phone', weight: 1, stock: 1, color: '#b5ff9e' },
-      { id: 'again', label: 'Try again', weight: 30, stock: null, color: '#d8c9ff', noPrize: true }
+      { id: 'off10', label: '10% discount', weight: 450, stock: null, color: '#8fd3ff' },
+      { id: 'gc30', label: '$30 gift card', weight: 250, stock: null, color: '#b5ff9e' },
+      { id: 'off25', label: '25% discount', weight: 150, stock: null, color: '#ffe479' },
+      { id: 'gc50', label: '$50 gift card', weight: 90, stock: null, color: '#ffb36b' },
+      { id: 'gc100', label: '$100 gift card', weight: 40, stock: null, color: '#ff8f8f' },
+      { id: 'off50', label: '50% discount', weight: 20, stock: null, color: '#d8c9ff' }
     ]
   }
 };
