@@ -22,20 +22,21 @@ const heroIds = Object.keys(roster).filter(id => roster[id].team === 'heroes');
 //   tint    his glow, platform light and caption colour
 //   say     the tip shown when his stretch begins
 //   down    caption when his platform fails; ko: caption when the runner knocks him out
+//   scene   the Braxtech room his stretch runs through (assets/scene/<scene>.webp)
 //   course  the hazards and terrain of his stretch, in order (the letters are explained in run.js)
 const villains = [
   {id:'bill', alias:'Captain Blue Screen', tint:'#5aa9ff', say:'Jump the pop-ups, dash through the blue screens',
-    down:'His system just crashed', ko:'Rebooted!', course:'btHhbWptuh'},
+    down:'His system just crashed', ko:'Rebooted!', scene:'lab', course:'btHmbWpvuh'},
   {id:'mark', alias:'The Like Collector', tint:'#8f9bff', say:'Slide under the likes, jump the dislikes',
-    down:'His feed just went dark', ko:'Unfollowed!', course:'lhStWlfhsl'},
+    down:'His feed just went dark', ko:'Unfollowed!', scene:'office', course:'lmStWvfhsl'},
   {id:'sam', alias:'The Token Tycoon', tint:'#39d6c4', say:'His tokens bounce, roll and fly',
-    down:'He ran out of tokens', ko:'Rate limited!', course:'trhpWHurth'},
+    down:'He ran out of tokens', ko:'Rate limited!', scene:'showroom', course:'tvhpWHurmh'},
   {id:'jensen', alias:'The Chip Baron', tint:'#9be04a', say:'Hot chips incoming, high and low',
-    down:'His chips are down', ko:'Overclocked!', course:'bhlSrWwghbl'},
+    down:'His chips are down', ko:'Overclocked!', scene:'repair', course:'bmlSrWwgvbl'},
   {id:'jeff', alias:'PrimeTimeBoss', tint:'#ffa23c', say:'Dodge his deliveries',
-    down:'His platform just ran out of time', ko:'Delivered!', course:'bdtHrWpdst'},
+    down:'His platform just ran out of time', ko:'Delivered!', scene:'warehouse', course:'bdvHrWpmst'},
   {id:'elon', alias:'The Rocket Man', tint:'#ff4d6a', say:'His cars and rockets want to run you down',
-    down:'His launch was scrubbed', ko:'Liftoff!', course:'clhSnWwuchl'}
+    down:'His launch was scrubbed', ko:'Liftoff!', scene:'server', course:'cmhSnWwuvhl'}
 ];
 
 function readChoice(key, valid, fallback) {

@@ -50,7 +50,7 @@ const Menu = (() => {
     return [view, v.id];
   });
   Sprites.ready.then(() => {
-    for (const [view, id] of bossViews) { const q = view.getContext('2d'); q.imageSmoothingEnabled = false; Sprites.villain(q, id, 0, 62, 128, 1); }
+    for (const [view, id] of bossViews) { const q = view.getContext('2d'); q.imageSmoothingEnabled = true; Sprites.villain(q, id, 0, 66, 128, .76); }
     requestAnimationFrame(paint);
   });
 
