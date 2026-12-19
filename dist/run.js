@@ -88,6 +88,7 @@ function reset(m, x = 0) {
 // Sound only during a real run: the demo behind the start screen stays quiet.
 const cue = n => { if (mode == 'play') ArcadeAudio.effect(n); };
 const beep = (f, t = .08, y = 'square', v = .04, f2) => { if (mode == 'play') ArcadeAudio.tone(f, t, y, v * 1.6, f2); };
+const sfx = n => { if (mode == 'play') ArcadeAudio.sfx(n); };
 const A = {
   jump() {
     if (P.on || P.ct > 0 || P.cl) { P.vy = -760; P.on = 0; P.ct = 0; P.j = 1; P.sl = 0; cue('jump'); beep(260, .14, 'square', .025, 520); puff(6); }
@@ -175,8 +176,8 @@ function step(dt) {
   for (const o of O) {
     if (o.dead) continue; const b = box(o), dust = SKIN[Z[o.z].id].dust;
     if (!o.ps && o.x < P.x - 60) { o.ps = 1; if (B) B.mad = .9; }      // got past it: the boss fumes
-    if (o.t == 'ram' && !o.hk && o.x - P.x < 430) { o.hk = 1; beep(140, .55, 'sawtooth', .05, 460); }
-    if (o.t == 'wave' && !o.hk && o.x - P.x < 400) { o.hk = 1; cue('break'); beep(90, .4, 'square', .06, 40); shake = Math.max(shake, .12); }
+    if (o.t == 'ram' && !o.hk && o.x - P.x < 430) { o.hk = 1; sfx('ram'); beep(140, .4, 'sawtooth', .025, 460); }
+    if (o.t == 'wave' && !o.hk && o.x - P.x < 400) { o.hk = 1; sfx('wave'); beep(90, .3, 'square', .04, 40); shake = Math.max(shake, .12); }
     if (o.t == 'car' && !o.hk && o.x - P.x < 900 && o.x > P.x) { o.hk = 1; beep(392, .16, 'square', .035); setTimeout(() => beep(392, .3, 'square', .035), 210); }
     if (/box|nose/.test(o.t)) { const d = o.x - P.x; o.f = clamp((620 - d) / 230); if (o.f >= 1 && !o.th) { o.th = 1; if (d > 0) shake = .14; } if (o.f < 1) continue; }
     if (bx < b[0] + b[2] && bx + 30 > b[0] && by < b[1] + b[3] && P.y > b[1] + 3) {
@@ -186,7 +187,7 @@ function step(dt) {
   }
   for (const k of K) if (!k.got && Math.abs(k.x - P.x) < 30 && k.y > by - 16 && k.y < P.y + 14) {
     k.got = 1; coins++;
-    if (coins >= GOAL && !gift) { gift = 1; gT = 3.2; if (mode == 'play') ArcadeAudio.voice(hero, 'gift'); burst(P.x, P.y - 90, '#39d6c4', 40, 420, 6); cue('shield'); beep(520, .7, 'triangle', .08, 1560); }
+    if (coins >= GOAL && !gift) { gift = 1; gT = 3.2; sfx('gift'); if (mode == 'play') ArcadeAudio.voice(hero, 'gift'); burst(P.x, P.y - 90, '#39d6c4', 40, 420, 6); cue('shield'); beep(520, .7, 'triangle', .08, 1560); }
     burst(k.x, k.y, '#ffe99a', 4, 120, 3); beep(880 + coins % 6 * 70, .07);
   }
   for (const u of U) if (!u.got && Math.abs(u.x - P.x) < 34 && P.y > u.y - 40) { u.got = 1; P.gh = 5; cue('shield'); beep(300, .5, 'triangle', .07, 1200); }
@@ -194,7 +195,7 @@ function step(dt) {
   const z = zi(P.x); if (z != seen) { seen = z; card = 2.6; }
   if (tm <= 0) {
     if (mode == 'demo') reset('demo', attract ? 0 : 420);
-    else { mode = 'win'; endT = .01; saveBest(); ArcadeAudio.sync(false); ArcadeAudio.nextTrack(); ArcadeAudio.effect(gift ? 'win' : 'draw'); if (gift) ArcadeAudio.voice(hero, 'win'); syncUi(); hooks.end?.({coins, gift: !!gift, hero}); }
+    else { mode = 'win'; endT = .01; saveBest(); ArcadeAudio.sync(false); ArcadeAudio.nextTrack(); ArcadeAudio.effect(gift ? 'win' : 'draw'); if (gift) { ArcadeAudio.sfx('cheer'); ArcadeAudio.voice(hero, 'win'); } syncUi(); hooks.end?.({coins, gift: !!gift, hero}); }
   }
   // through the Lab door and round again: only missed coins are left, and the bosses are back
   else if (P.x > END + 120 && P.on) { P.x -= END + 120; lap++; flash = .5; seen = -1; FX = []; beaten = []; for (const o of O) o.dead = o.th = o.f = o.hk = o.ps = 0; for (const u of U) u.got = 0; P.y = GY; P.on = G[0]; P.inv = 1; cam = P.x - 300; cue('blast'); beep(300, .5, 'triangle', .07, 900); }
@@ -210,7 +211,7 @@ function sceneStep(dt) {
   s.f = t < .45 ? Math.floor(P.ph * 13) & 7 : t < 2.3 ? 18 : t < 2.6 ? 11 : t < 2.95 ? 16 : t < 3.75 ? 17 : 13;
   const bx = s.m + 548, hx = s.m + 300, q = Z[s.z];
   if (t > .3 && t < .85 && Math.random() < .5) burst(bx - 50 + Math.random() * 100, 262, Math.random() < .5 ? '#ffd08a' : q.lip, 2, 200, 4);
-  if (at(.35)) { cue('break'); beep(220, .4, 'sawtooth', .05, 90); }
+  if (at(.35)) { cue('break'); sfx('crash'); beep(220, .4, 'sawtooth', .03, 90); }
   if (at(1.25)) { shake = .4; burst(hx, GY - 6, '#aab2ff', 26, 300, 6); cue('land'); beep(110, .3, 'square', .07, 40); }
   if (at(2.3)) { cue('swing'); beep(500, .25, 'sawtooth', .04, 900); if (mode == 'play') ArcadeAudio.voice(hero, 'punch'); }
   if (at(2.95)) {
@@ -473,6 +474,7 @@ function bossStep(dt) {
   else if (t == 'wave') { tx = 872; ty = GY - 8; if (d > 170) f = d > 400 ? BP.raise : BP.slam; }
   else if (t == 'ram') { tx = W + 180; ty = GY - 62; f = BP.charge; k = 5; }                          // backs off screen for his run-up
   if (B.bump > 0) { f = BP.startled; ty -= 90; }
+  else if (B.laugh > .55) f = BP.laugh;                                                                 // nothing is funnier than a hit
   else if (f < 2) { if (B.laugh > 0) f = B.laugh > .7 ? BP.laugh : BP.taunt; else if (B.mad > 0) f = BP.angry; else if (!t && Math.sin(T * .9 + z) > .9) f = BP.taunt; }
   B.x += (tx - B.x) * Math.min(1, k * dt); B.y += (ty - B.y) * Math.min(1, k * dt); B.f = f;
   if (f != was) { if (f == BP.laugh) bark('laugh'); else if (f == BP.angry) bark('angry'); else if (f == BP.tired) bark('tired'); else if (f == BP.taunt && !B.laugh) bark('taunt'); else if ([BP.wind, BP.raise, BP.aim, BP.command, BP.summon, BP.charge].includes(f)) bark('attack'); }

@@ -98,6 +98,7 @@ const ArcadeAudio = (() => {
     if (context.state === 'suspended' || context.state === 'interrupted') {
       context.resume().then(reconcileScore).catch(() => {});
     }
+    loadSounds();
     if (buffers.score && buffers.bank) return;
     return Promise.all([loadAsset('bank'), loadAsset('score')]);
   }
@@ -145,18 +146,46 @@ const ArcadeAudio = (() => {
     if (!lines?.length) return;
     const now = context.currentTime, rank = RANK[kind] || 1, channel = channels[bank.hero ? 'hero' : 'boss'], key = id + kind;
     if (now < channel.until && rank <= channel.rank) return;            // still talking, and this is no more urgent
-    if (rank < 4 && now - (spoken[key] ?? -99) < (rank < 2 ? 9 : 3.5)) return;  // not the same kind of line again so soon
+    if (rank <= 2 && now < channel.until + 1.5) return;                  // let small talk breathe
+    if (rank < 4 && now - (spoken[key] ?? -99) < (rank < 2 ? 10 : rank < 3 ? 6 : 2.5)) return;  // not the same kind of line again so soon
     if (channel.node) { try { channel.node.stop(); } catch {} }
     const [at, length] = lines[pick[key] = ((pick[key] ?? -1) + 1) % lines.length];
-    const node = context.createBufferSource();
+    const node = context.createBufferSource(), level = context.createGain(), top = bank.gain || 1;
     node.buffer = buffer;
-    node.connect(voiceBus);
-    node.onended = () => { node.disconnect(); if (channel.node === node) channel.node = null; };
+    level.gain.setValueAtTime(0, now);                               // short fades so a line cut from the clip never clicks
+    level.gain.linearRampToValueAtTime(top, now + .015);
+    level.gain.setValueAtTime(top, now + Math.max(.02, length - .05));
+    level.gain.linearRampToValueAtTime(0, now + length);
+    node.connect(level); level.connect(voiceBus);
+    node.onended = () => { node.disconnect(); level.disconnect(); if (channel.node === node) channel.node = null; };
     node.start(now, at, length);
     channel.node = node; channel.until = now + length; channel.rank = rank; spoken[key] = now;
     duckBus.gain.cancelScheduledValues(now);
     duckBus.gain.setTargetAtTime(.5, now, .03);
     duckBus.gain.setTargetAtTime(1, now + length, .18);
+  }
+
+  // One-shot sound effects that are files of their own (assets/audio/sfx-<name>.mp3).
+  const sounds = {ram: .9, wave: 1, gift: .8, crash: .9, cheer: .8}, soundBuffers = {};
+  function loadSounds() {
+    for (const name of Object.keys(sounds)) {
+      if (soundBuffers[name]) continue;
+      soundBuffers[name] = 'loading';
+      fetch(new URL('sfx-' + name + '.mp3', root))
+        .then(response => { if (!response.ok) throw new Error('Sound unavailable'); return response.arrayBuffer(); })
+        .then(data => context.decodeAudioData(data))
+        .then(buffer => { soundBuffers[name] = buffer; })
+        .catch(() => { delete soundBuffers[name]; });
+    }
+  }
+  function sfx(name) {
+    const buffer = soundBuffers[name];
+    if (!context || !buffer || buffer === 'loading' || !effects || document.hidden || context.state !== 'running') return;
+    const node = context.createBufferSource(), level = context.createGain();
+    node.buffer = buffer; level.gain.value = sounds[name];
+    node.connect(level); level.connect(effectBus);
+    node.onended = () => { node.disconnect(); level.disconnect(); };
+    node.start();
   }
 
   function effect(name) {
@@ -209,5 +238,5 @@ const ArcadeAudio = (() => {
     voices++;
     osc.start(now); osc.stop(now + length);
   }
-  return {start, sync, effect, levels, countIn, tone, nextTrack, rewind, voice, loadVoice, get track() { return scores[track]; }};
+  return {start, sync, effect, levels, countIn, tone, nextTrack, rewind, voice, loadVoice, sfx, get track() { return scores[track]; }};
 })();

@@ -21,3 +21,9 @@ The scripts need Python with Pillow, NumPy and SciPy, and a Google Gemini API ke
 - **Room background** (`dist/assets/scene/<name>.webp`): `prompts/scene-<name>.txt` at 21:9, resized to 800 px high.
 
 Pose order for both kinds of sheet is listed in `dist/sprites.js`.
+
+## Music, voices and sounds
+
+These come from Suno, not from the scripts here. Each character's lines are one speech clip (`dist/assets/voice/<id>.mp3`),
+made from the script in `dist/voices.js` with a style description of an invented voice. Suno's lyric alignment gives the
+time of every word, and the first and last word of each line became that line's entry in `voiceBank`.
