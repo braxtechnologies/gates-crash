@@ -1,6 +1,6 @@
 'use strict';
 
-// Brax Run: two minutes, six tech bosses, up to 1,000 Brax Coins.
+// Brax Run: three minutes, six tech bosses, up to 1,000 Brax Coins.
 // The world is 960 x 540 units drawn at 2x. Logic steps at 120 Hz. Sheets and poses are in sprites.js,
 // the cast and each boss's course in roster.js, the start screen in menu.js, the cabinet layer in arcade.js.
 const Run = (() => {
@@ -8,10 +8,11 @@ const $ = id => document.getElementById(id), C = $('game'), g = C.getContext('2d
 const W = 960, H = 540, GY = 430, TAU = Math.PI * 2, N = '#ff4d6a';
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const NZ = villains.length, ZL = 7000, END = NZ * ZL + 300, RUN = 120, GOAL = 500, ALL = 1000;
-// Coins dropped per hit. A runner who never touches the controls picks up about 780 coins and takes 25 hits,
-// so anything under 12 a hit would hand him the Mystery gift (and a spin of the prize wheel) for nothing.
-const LOSS = {easy: 12, normal: 15, hard: 25};
+const NZ = villains.length, ZL = 10500, END = NZ * ZL + 300, RUN = 180, GOAL = 500, ALL = 1000;
+const KO = 15, COURSE = ALL - NZ * KO;         // coins for knocking a boss out; the rest lie on the course
+// Coins dropped per hit. A runner who never touches the controls must not reach the Mystery gift (and a spin of the
+// prize wheel) for nothing: the automated check in the pull request that set these runs exactly that.
+const LOSS = {easy: 5, normal: 7, hard: 12};       // a throw that lands in a showdown costs half, rounded up
 const SCENE_RATE = 1.5;                         // knock-out scenes play faster than they were drawn
 const Z = villains.map(v => ({...v, lip: v.tint, top: '#6a1a30'}));
 const hooks = {};                               // set by arcade.js: modal(), gift(), end()
@@ -19,14 +20,16 @@ const hooks = {};                               // set by arcade.js: modal(), gi
 // ---- level -------------------------------------------------------------
 // Course letters. Hazards: b drop, t toss, r tumble, d drone, W tower, c oncoming car, l low flyer, h high flyer, n nosedive,
 // m ram (the boss charges through at head height: slide), v shockwave (he slams the floor: jump).
-// Terrain: H slate hill, S Posthuman and Wink steps, p gap, w wide gap, f shelf, s sky coins. Pickups: g or u, ghost mode.
+// Terrain: H slate hill, S Posthuman and Wink steps, p gap, w wide gap, f shelf, s sky coins, B bounce pad, A stairs of shelves,
+// M wide gap with a sliding platform, C crumbling bridge, V lift. Pickups: g or u, ghost mode.
+// Every coin is placed where a runner can get it in one pass: on the floor, over a surface, or along a jump or bounce.
 const TY = {b: 'box', t: 'toss', r: 'roll', d: 'drone', W: 'wall', c: 'car', l: 'low', h: 'high', n: 'nose', m: 'ram', v: 'wave'};
-let G, O, K, U, D;
+let G, O, K, U, D, J, DY;                        // ground, hazards, coins, pickups, devices, bounce pads, moving platforms
 const sy = (s, x) => s.y2 == null ? s.y : s.y + (s.y2 - s.y) * clamp((x - s.a) / (s.b - s.a));
 const base = x => 330 + 45 * clamp(x / END);
 const zi = x => clamp(Math.floor(x / ZL), 0, NZ - 1);
 function build() {
-  G = []; O = []; K = []; U = []; D = [];
+  G = []; O = []; K = []; U = []; D = []; J = []; DY = [];
   // The last stretch of every zone stays clear for the knock-out scene.
   const must = [], fill = [], pits = [], busy = Z.map((_, z) => [(z + 1) * ZL - 900, (z + 1) * ZL - 120]);
   const c = (x, y) => must.push({x, y});
@@ -53,21 +56,44 @@ function build() {
       else if (q == 'H') { x -= 60; top('slate', x, x + 413, GY, GY - 150); top('brax3', x + 413, x + 826, GY - 150, GY); busy.push([x - 10, x + 836]); x += 826 + sp * 1.25; }
       else if (q == 'S') { top('post', x, x + 132, GY - 96); top('wink', x + 132, x + 262, GY - 180); top('slate', x + 262, x + 690, GY - 180, GY); busy.push([x - 70, x + 700]); x += 690 + sp * 1.35; }
       else if (q == 'p') { pits.push([x, x + 185]); arc(x + 92, GY - 74, 220, 62, 7); busy.push([x - 40, x + 225]); x += 185 + sp * 1.15; }
-      else if (q == 'w') { pits.push([x, x + 330]); busy.push([x - 20, x + 350]); for (let j = 0; j < 6; j++) c(x + 92 + j * 30, GY - 70); x += 330 + sp * 1.15; }
-      else if (q == 'f') { G.push({a: x, b: x + 290, y: GY - 118, p: 1}); for (let r = 0; r < 2; r++) for (let j = 0; j < 8; j++) c(x + 34 + j * 32, GY - 150 - r * 32); x += 290 + sp * .75; }
-      else if (q == 's') { for (let r = 0; r < 2; r++) arc(x + 190, GY - 250 - r * 32, 290, 26, 10); x += 380 + sp * .5; }
+      else if (q == 'w' || q == 'M') { pits.push([x, x + 330, q == 'M' ? 'move' : '']); busy.push([x - 20, x + 350]); for (let j = 0; j < 6; j++) c(x + 92 + j * 30, GY - 70); x += 330 + sp * 1.15; }
+      else if (q == 'f') { G.push({a: x, b: x + 290, y: GY - 118, p: 1}); busy.push([x - 20, x + 310]); for (let r = 0; r < 2; r++) for (let j = 0; j < 8; j++) c(x + 34 + j * 32, GY - 150 - r * 32); x += 290 + sp * .75; }
+      else if (q == 's') { for (let r = 0; r < 2; r++) arc(x + 110, GY - 205 - r * 32, 150, 20, 6); x += 300 + sp * .5; }
+      else if (q == 'B') {                           // bounce pad: the coins follow the flight it gives
+        J.push({x}); busy.push([x - 60, x + 460]);
+        for (let j = 0; j < 9; j++) { const t = .12 + j * .1; c(x + sp * t, GY - (1060 * t - 1050 * t * t) - 46); }
+        x += 460 + sp * .9;
+      }
+      else if (q == 'A') {                           // three shelves, each a jump higher, with a BraX3 on the top one
+        for (let i = 0; i < 3; i++) { const a = x + i * 215, y = GY - 104 - i * 84; G.push({a, b: a + 190, y, p: 1, k: 'stair'}); for (let j = 0; j < 5; j++) c(a + 31 + j * 32, y - 40); }
+        U.push({x: x + 525, y: GY - 322, k: 'g'}); busy.push([x - 30, x + 650]); x += 650 + sp;
+      }
+      else if (q == 'C') {                           // a bridge of slabs that drop away shortly after they are stepped on
+        pits.push([x, x + 380, 'crumb']); busy.push([x - 20, x + 400]); for (let j = 0; j < 9; j++) c(x + 30 + j * 40, GY - 40); x += 380 + sp * 1.15;
+      }
+      else if (q == 'V') {                           // a lift that rises once boarded; the coins follow the ride and the drop off its far end
+        const s = {a: x, b: x + 420, y: GY - 70, p: 1, k: 'lift', y0: GY - 70, y1: GY - 230, t: 0}; G.push(s); DY.push(s); busy.push([x - 40, x + 640]);
+        for (let j = 0; j < 10; j++) { const X = x + 50 + j * 38, t = (X - x - 30) / sp; c(X, GY - 70 - 160 * ez(t / .9) - 44); }
+        for (let j = 1; j < 5; j++) { const t = j * .1; c(x + 420 + sp * t, GY - 230 + 1050 * t * t - 44); }
+        x += 640 + sp * .9;
+      }
       else { U.push({x, y: GY - 60, k: q}); x += 170; }
     }
   }
   let x = -900;
-  for (const [a, b] of pits) { G.push({a: x, b: a, y: GY}); x = b; if (b - a > 300) G.push({a: a + 84, b: a + 250, y: GY - 34, p: 1}); }
+  for (const [a, b, kind] of pits) {
+    G.push({a: x, b: a, y: GY}); x = b;
+    if (kind == 'crumb') for (let i = 0; i < 3; i++) { const s = {a: a + i * 127, b: a + i * 127 + 123, y: GY, p: 1, k: 'crumb', t: 0}; G.push(s); DY.push(s); }
+    else if (kind == 'move') { const s = {a: a + 82, b: a + 248, y: GY - 34, p: 1, k: 'move', a0: a + 82, w: 166, r: 52, ph: a}; G.push(s); DY.push(s); }
+    else if (b - a > 300) G.push({a: a + 84, b: a + 250, y: GY - 34, p: 1});
+  }
   G.push({a: x, b: 99999, y: GY});
   // open floor gets coin trails until the course holds exactly 1,000
   for (let X = 300; X < END - 40; X += 32) if (!busy.some(([a, b]) => X > a && X < b) && !U.some(u => Math.abs(u.x - X) < 40)) fill.push({x: X, y: GY - 36 - (Math.floor(X / 512) % 3 == 1 ? Math.abs(Math.sin(X / 512 * Math.PI * 2)) * 26 : 0)});
-  const need = Math.max(0, ALL - must.length), m = fill.length;
+  const need = Math.max(0, COURSE - must.length), m = fill.length;
   for (let i = 0; i < need && i < m; i++) K.push(fill[Math.floor(i * m / Math.min(need, m))]);
-  for (let i = 0; K.length + must.length < ALL; i++) K.push({x: fill[i % m].x, y: fill[i % m].y - 32 * (1 + Math.floor(i / m))});
-  K = K.concat(must.slice(0, ALL));
+  for (let i = 0; K.length + must.length < COURSE; i++) K.push({x: fill[i % m].x, y: fill[i % m].y - 32 * (1 + Math.floor(i / m))});
+  K = K.concat(must.slice(0, COURSE));
 }
 
 // ---- state -------------------------------------------------------------
@@ -76,12 +102,13 @@ let P, mode = 'demo', screen = 'select', attract = false, hero = lineup.player, 
 let T = 0, pause = false, cam = 0, cy = 0, FX = [], coins = 0, best = 0, shake = 0, seen = -1, card = 0, endT = 0, tm = RUN;
 let gift = 0, gT = 0, opened = 0, prize = '', lost = 0, lossT = 0, flash = 0, lap = 1, SC = null, beaten = [], co = 0;
 let B = null;                                   // the boss on his platform: see bossStep
+let kos = 0;                                    // bosses knocked out this run
 try { best = +localStorage.getItem('braxrun-best') || 0; } catch {}
 function reset(m, x = 0) {
   build();
   P = {x, y: GY, vy: 0, on: 1, j: 0, sl: 0, da: 0, cd: 0, inv: 0, hurt: 0, gh: 0, hits: 0, ph: 0, jb: 0, sb: 0};
   mode = m; pause = false; FX = []; coins = 0; seen = -1; endT = 0; tm = RUN * (1 - Math.max(0, x) / END);
-  gift = 0; gT = 0; opened = 0; prize = ''; lossT = 0; flash = 0; lap = 1; SC = null; B = null; beaten = []; co = 0; cam = x - 300;
+  gift = 0; gT = 0; opened = 0; prize = ''; lossT = 0; flash = 0; lap = 1; SC = null; B = null; beaten = []; kos = 0; co = 0; cam = x - 300;
   hero = m == 'demo' && attract ? heroIds[Math.floor(Math.random() * heroIds.length)] : lineup.player;
   loss = LOSS[$('difficulty').value] || 10;
 }
@@ -117,10 +144,10 @@ function box(o) {
     default: return [x - 25, GY - 44, 50, 44];
   }
 }
-function hit(fall) {
+function hit(fall, half) {
   if (P.inv > 0 && !fall || P.gh > 0 && !fall || endT) return;
   P.hits++; P.inv = 1.7; P.hurt = .45; P.da = 0; shake = .35; cue(fall ? 'throw' : 'hit'); beep(160, .35, 'sawtooth', .04, 50);
-  lost = Math.min(coins, loss); lossT = lost ? 1.1 : 0; coins -= lost; burst(P.x, P.y - 60, '#ffc93c', lost + 6);
+  lost = Math.min(coins, half ? Math.ceil(loss / 2) : loss); lossT = lost ? 1.1 : 0; coins -= lost; burst(P.x, P.y - 60, '#ffc93c', lost + 6);
   if (B) B.laugh = 1.4; if (mode == 'play') ArcadeAudio.voice(hero, 'hurt');
 }
 const saveBest = () => { if (coins > best) { best = coins; try { localStorage.setItem('braxrun-best', best); } catch {} } };
@@ -128,6 +155,7 @@ const saveBest = () => { if (coins > best) { best = coins; try { localStorage.se
 // botMiss (automated checks only) is the share of hazards it fails to react to.
 let botMiss = 0;
 function bot() {
+  if (SC) { const s = SC, h = s.shot; if (s.ph == 'fight' && h && !h.back && (1 - h.u) * h.d <= s.win * .6 && !(botMiss && (h.miss ??= Math.random() < botMiss))) duel('dash'); return; }
   if (!P.on) { if (P.vy > 330 && P.j < 2 && !P.cl && !G.some(s => P.x + 40 > s.a && P.x < s.b && sy(s, P.x) >= P.y - 4)) A.jump(); return; }
   for (const o of O) {
     const d = o.x - P.x; if (o.dead || d < -20 || d > 150) continue;
@@ -144,15 +172,15 @@ function bot() {
 function step(dt) {
   T += dt; gT = Math.max(0, gT - dt); lossT = Math.max(0, lossT - dt); flash = Math.max(0, flash - dt);
   if (mode == 'win') { endT += dt; if (opened) opened += dt; sparks(dt); P.ph += dt; return; }
-  if (SC) { sceneStep(dt * SCENE_RATE); return; }
+  if (SC) { if (mode == 'demo') bot(); sceneStep(dt); return; }
   // Near the end of his stretch the boss's platform fails and the runner knocks him out. The clock waits.
   const zn = zi(P.x), ze = (zn + 1) * ZL;
   if (lap == 1 && !beaten[zn] && P.x > ze - 760 && P.x < ze - 200 && P.on && !P.on.d) {
-    SC = {t: 0, x0: P.x, m: P.x + 90, par: [], f: 0, z: zn, dx: B ? B.x - 938 : 0, dy: B ? B.y - 240 : 0}; bark('panic'); B = null; P.da = P.sl = P.inv = P.hurt = 0; P.vy = 0; P.y = GY; card = gT = 0; return;
+    showdown(zn); return;
   }
   co -= co * dt * 2.4; tm = Math.max(0, tm - dt); if (mode == 'demo') bot(); const bs = base(P.x);
   for (const k of ['sl', 'da', 'cd', 'inv', 'hurt', 'gh', 'ct', 'jb', 'sb']) P[k] = Math.max(0, (P[k] || 0) - dt);
-  shake = Math.max(0, shake - dt); card = Math.max(0, card - dt);
+  shake = Math.max(0, shake - dt); card = Math.max(0, card - dt); terrain(dt);
   const ds = P.on && P.on.y2 > P.on.y; P.sp = ds ? Math.min(560, (P.sp || bs) + 520 * dt) : Math.max(bs, (P.sp || bs) - 420 * dt);
   const up = P.on && P.on.y2 < P.on.y, v = P.da > 0 ? 740 : P.hurt > 0 ? 170 : up ? 290 : P.sp, x0 = P.x, y0 = P.y, was = P.on; P.surf = ds && P.da <= 0;
   P.x += v * dt; P.ph += dt * v / 330; P.cl = 0;
@@ -170,6 +198,7 @@ function step(dt) {
   if (P.surf && Math.random() < .7) FX.push({x: P.x - 20, y: P.y - 4, vx: -120 - Math.random() * 160, vy: -40 - Math.random() * 150, l: .4, m: .4, c: Math.random() < .5 ? '#ffd08a' : N, s: 4, g: 500});
   if (!P.on && P.da > 0 && was) P.on = 0; if (was && !P.on && P.vy >= 0) P.ct = .09;
   if (!was && P.on && !P.cw) { puff(5); cue('land'); if (P.jb > 0) A.jump(); else if (P.sb > 0) A.slide(); }
+  for (const j of J) if (P.on && !P.on.p && !P.on.d && !j.t && Math.abs(P.x - j.x) < 30) { P.vy = -1060; P.on = 0; P.j = 2; P.sl = P.da = 0; j.t = .3; cue('jump'); beep(300, .3, 'square', .04, 1100); burst(j.x, GY - 10, '#39d6c4', 12, 240, 5); }
   if (P.on && P.sl <= 0 && P.da <= 0 && Math.random() < dt * 9) puff(1); if (P.sl > 0 && Math.random() < .6) puff(1);
   if (P.y > H + 140) { const s = G.find(s => !s.p && !s.d && s.a > P.x - 30) || G.at(-1); hit(1); P.x = Math.max(P.x, s.a + 50); P.y = GY - 150; P.vy = 0; P.inv = 2; }
   P.cw = !!P.cl; const h = P.sl > 0 || P.surf ? 44 : 96, bx = P.x - 15, by = P.y - h;
@@ -186,51 +215,149 @@ function step(dt) {
     }
   }
   for (const k of K) if (!k.got && Math.abs(k.x - P.x) < 30 && k.y > by - 16 && k.y < P.y + 14) {
-    k.got = 1; coins++;
-    if (coins >= GOAL && !gift) { gift = 1; gT = 3.2; sfx('gift'); if (mode == 'play') ArcadeAudio.voice(hero, 'gift'); burst(P.x, P.y - 90, '#39d6c4', 40, 420, 6); cue('shield'); beep(520, .7, 'triangle', .08, 1560); }
+    k.got = 1; coins++; unlock();
     burst(k.x, k.y, '#ffe99a', 4, 120, 3); beep(880 + coins % 6 * 70, .07);
   }
-  for (const u of U) if (!u.got && Math.abs(u.x - P.x) < 34 && P.y > u.y - 40) { u.got = 1; P.gh = 5; cue('shield'); beep(300, .5, 'triangle', .07, 1200); }
+  for (const u of U) if (!u.got && Math.abs(u.x - P.x) < 34 && P.y > u.y - 40 && P.y < u.y + 110) { u.got = 1; P.gh = 5; cue('shield'); beep(300, .5, 'triangle', .07, 1200); }
   bossStep(dt);
   const z = zi(P.x); if (z != seen) { seen = z; card = 2.6; }
   if (tm <= 0) {
     if (mode == 'demo') reset('demo', attract ? 0 : 420);
-    else { mode = 'win'; endT = .01; saveBest(); ArcadeAudio.sync(false); ArcadeAudio.nextTrack(); showSong(); ArcadeAudio.effect(gift ? 'win' : 'draw'); if (gift) { ArcadeAudio.sfx('cheer'); ArcadeAudio.voice(hero, 'win'); } syncUi(); hooks.end?.({coins, gift: !!gift, hero}); }
+    else { mode = 'win'; endT = .01; saveBest(); ArcadeAudio.sync(false); ArcadeAudio.nextTrack(true); showSong(); ArcadeAudio.effect(gift ? 'win' : 'draw'); if (gift) { ArcadeAudio.sfx('cheer'); ArcadeAudio.voice(hero, 'win'); } syncUi(); hooks.end?.({coins, gift: !!gift, hero}); }
   }
   // through the Lab door and round again: only missed coins are left, and the bosses are back
-  else if (P.x > END + 120 && P.on) { P.x -= END + 120; lap++; flash = .5; seen = -1; FX = []; beaten = []; for (const o of O) o.dead = o.th = o.f = o.hk = o.ps = 0; for (const u of U) u.got = 0; P.y = GY; P.on = G[0]; P.inv = 1; cam = P.x - 300; cue('blast'); beep(300, .5, 'triangle', .07, 900); }
+  else if (P.x > END + 120 && P.on) { P.x -= END + 120; lap++; flash = .5; seen = -1; FX = []; beaten = []; for (const o of O) o.dead = o.th = o.f = o.hk = o.ps = 0; for (const s of DY) { s.t = 0; if (s.k == 'crumb') s.y = GY; if (s.k == 'lift') s.y = s.y0; } for (const u of U) u.got = 0; P.y = GY; P.on = G[0]; P.inv = 1; cam = P.x - 300; cue('blast'); beep(300, .5, 'triangle', .07, 900); }
   sparks(dt);
+}
+// Reaching the goal unlocks the Mystery gift, whether the coin came off the course or from knocking a boss out.
+function unlock() {
+  if (coins < GOAL || gift) return;
+  gift = 1; gT = SC ? 4.8 : 3.2; sfx('gift'); if (mode == 'play') ArcadeAudio.voice(hero, 'gift'); burst(P.x, P.y - 90, '#39d6c4', 40, 420, 6); cue('shield'); beep(520, .7, 'triangle', .08, 1560);
+}
+// Platforms that move: sliders carry the runner, a lift rises once boarded then settles back, bridge slabs fall away after a touch.
+function terrain(dt) {
+  for (const s of DY) {
+    if (s.k == 'move') { const a = s.a0 + Math.sin(T * 1.8 + s.ph) * s.r; if (P.on === s) P.x += a - s.a; s.a = a; s.b = a + s.w; }
+    else if (s.k == 'lift') {
+      if (P.on === s && !s.t) { s.t = .001; cue('ledge'); }
+      if (s.t) { s.t += dt; s.y = s.y0 + (s.y1 - s.y0) * (s.t < 2.6 ? ez(s.t / .9) : 1 - ez((s.t - 2.6) / .8)); if (s.t > 3.4 && P.on !== s) { s.t = 0; s.y = s.y0; } }
+    }
+    else if (s.k == 'crumb') { if (P.on === s && !s.t) { s.t = .001; cue('break'); } if (s.t > 0) { s.t += dt; if (s.t > .5 && s.y < 2000) s.y += (s.t - .5) * 2600 * dt; } }
+  }
+  for (const j of J) j.t = Math.max(0, (j.t || 0) - dt);
 }
 function sparks(dt) { for (const f of FX) { f.l -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += (f.g || 0) * dt; } FX = FX.filter(f => f.l > 0); }
 
-// ---- knock-out scene: the boss drops into the corridor, the runner punches him out, the next boss takes over
-const ez = u => { u = clamp(u); return u * u * (3 - 2 * u); }, SP = 4.9;
+// ---- showdown ----------------------------------------------------------
+// At the end of his stretch the boss hovers in for a duel. He hurls things at the runner, and a dash at the right moment bats
+// one back at him. Three hits and his platform fails: he drops, and the runner punches him out for KO bonus coins. Five throws
+// without three hits and he gets away. A jump dodges a throw without returning it. The clock waits throughout.
+// SC.ph is the phase: in (the runner pulls up), fight, out (the knock-out, timed by SC.t) or flee.
+const ez = u => { u = clamp(u); return u * u * (3 - 2 * u); }, SP = 4.9, HITS = 3, SHOTS = 5, BAT = {easy: .27, normal: .22, hard: .17};
+function showdown(z) {
+  SC = {ph: 'in', ft: 0, t: 0, x0: P.x, m: P.x + 90, par: [], f: 0, z, dx: B ? B.x - 938 : 0, dy: B ? B.y - 240 : 0,
+    hits: 0, shots: 0, shot: null, cool: .5, swing: 0, cd: 0, bf: BP.idle, bt: 0, oy: 0, ty: 0, win: BAT[$('difficulty').value] || BAT.normal};
+  B = null; P.da = P.sl = P.inv = P.hurt = 0; P.vy = 0; P.y = GY; card = gT = 0;
+}
+// where a throw is, in world units: out along an arc to the runner, or straight back at the boss
+function shotAt(s) {
+  const h = s.shot, bx = s.m + 502, by = 144 + s.oy, px = s.m + 22, py = GY - 58;
+  if (!h.back) return [bx + (px - bx) * h.u, by + (py - by) * h.u - Math.sin(h.u * Math.PI) * h.arc];
+  const fx = bx + (px - bx) * h.from, fy = by + (py - by) * h.from - Math.sin(h.from * Math.PI) * h.arc;
+  return [fx + (s.m + 548 - fx) * h.u, fy + (170 + s.oy - fy) * h.u - Math.sin(h.u * Math.PI) * 30];
+}
+// a button during the fight: dash swings at the throw, jump hops over it
+function duel(n) {
+  const s = SC; if (!s || s.ph != 'fight') return;
+  if (n == 'jump') { if (P.y >= GY) { P.vy = -700; cue('jump'); beep(260, .14, 'square', .025, 520); } return; }
+  if (n != 'dash' || s.cd > 0 || P.hurt > 0) return;
+  s.swing = .3; s.cd = .45; cue('swing'); beep(700, .15, 'sawtooth', .03, 140);
+  const h = s.shot;
+  if (h && !h.back && (1 - h.u) * h.d <= s.win) { h.back = 1; h.from = h.u; h.u = 0; s.cd = .2; shake = .15; cue('hit'); beep(900, .2, 'triangle', .05, 1500); burst(P.x + 30, GY - 60, '#fff', 10, 300, 5); }
+}
 function sceneStep(dt) {
-  const s = SC, a = s.t, t = s.t += dt, at = k => a < k && t >= k; P.ph += dt; P.y = GY; P.surf = 0; P.cl = 0; P.on = P.on || G[0];
-  P.x = t < .45 ? s.x0 + (s.m - s.x0) * (t / .45) : s.m + 224 * ez((t - 2.3) / .3); co = t < .45 ? 0 : s.m - P.x;
-  s.f = t < .45 ? Math.floor(P.ph * 13) & 7 : t < 2.3 ? 18 : t < 2.6 ? 11 : t < 2.95 ? 16 : t < 3.75 ? 17 : 13;
-  const bx = s.m + 548, hx = s.m + 300, q = Z[s.z];
-  if (t > .3 && t < .85 && Math.random() < .5) burst(bx - 50 + Math.random() * 100, 262, Math.random() < .5 ? '#ffd08a' : q.lip, 2, 200, 4);
-  if (at(.35)) { cue('break'); sfx('crash'); beep(220, .4, 'sawtooth', .03, 90); }
+  const s = SC, q = Z[s.z], say = k => { if (mode == 'play') ArcadeAudio.voice(q.id, k); };
+  P.ph += dt; P.surf = 0; P.cl = 0; P.on = P.on || G[0]; s.ft += dt;
+  for (const k of ['inv', 'hurt']) P[k] = Math.max(0, P[k] - dt); shake = Math.max(0, shake - dt);
+  if (s.ph == 'in') {                                   // the runner pulls up while the boss swings into place
+    s.t = Math.min(.45, s.t + dt * SCENE_RATE); P.x = s.x0 + (s.m - s.x0) * (s.t / .45); P.y = GY; co = 0; s.f = s.t < .45 ? Math.floor(P.ph * 13) & 7 : 18;
+    if (s.ft > .6) { s.ph = 'fight'; s.ft = 0; say('taunt'); }
+  }
+  else if (s.ph == 'fight') fight(dt, s, say);
+  else if (s.ph == 'flee') { P.y = GY; s.f = 18; s.bf = BP.laugh; if (s.ft > 1.6) { beaten[s.z] = 2; SC = null; P.sp = base(P.x); P.inv = .6; } }
+  else knockOut(dt * SCENE_RATE, s, q, say);
+  sparks(dt);
+}
+function fight(dt, s, say) {
+  P.x = s.m; co = 0;
+  if (P.y < GY || P.vy < 0) { P.vy += 2100 * dt; P.y += P.vy * dt; if (P.y >= GY) { P.y = GY; P.vy = 0; cue('land'); } }
+  for (const k of ['swing', 'cd', 'bt']) s[k] = Math.max(0, s[k] - dt);
+  s.oy += (s.ty - s.oy) * Math.min(1, 4 * dt);
+  s.f = P.hurt > 0 ? 12 : s.swing > 0 ? (s.swing > .2 ? 16 : 17) : P.y < GY ? (P.vy < 60 ? 8 : 9) : 18;
+  const h = s.shot, bx = s.m + 548;
+  if (!h) {
+    s.cool -= dt;
+    if (s.bt <= 0) s.bf = s.cool < .5 ? BP.wind : Math.floor(T / .6) & 1 ? BP.idle2 : BP.idle;
+    if (s.cool <= 0) {                                  // throws alternate between flat and lobbed, and speed up as he takes hits
+      const lob = s.shots & 1;
+      s.shot = {u: 0, d: (lob ? .95 : .8) - s.hits * .09 + Math.random() * .08, arc: lob ? 125 : 18, r: Math.random() * 6};
+      s.shots++; s.bf = BP.throw; s.bt = .35; cue('throw'); beep(520, .2, 'sawtooth', .03, 200); say('attack');
+    }
+    return;
+  }
+  h.u += dt / (h.back ? .3 : h.d); h.r += dt * (h.back ? -22 : 9);
+  if (h.u < 1) return;
+  s.shot = null; s.cool = .6;
+  if (h.back) {                                         // his own throw comes back and hits him
+    s.hits++; s.bf = BP.startled; s.bt = .6; shake = .3; cue('heavy'); beep(240, .3, 'square', .06, 80); burst(bx, 170 + s.oy, Z[s.z].lip, 22, 360, 6); burst(bx, 170 + s.oy, '#fff', 8, 260, 4);
+    s.ty = [0, -46, 52][s.hits % 3];
+    if (s.hits >= HITS) { s.ph = 'out'; s.t = .3; s.ft = 0; cue('break'); sfx('crash'); beep(220, .4, 'sawtooth', .03, 90); say('panic'); return; }
+    say('angry');
+  }
+  else if (P.y < GY - 50) beep(700, .1, 'triangle', .02);  // hopped over it
+  else { P.inv = 0; hit(0, 1); P.inv = .5; s.bf = BP.laugh; s.bt = 1; say('laugh'); }
+  if (s.shots >= SHOTS) { s.ph = 'flee'; s.ft = 0; s.bf = BP.laugh; say('taunt'); beep(300, .6, 'triangle', .05, 900); }
+}
+// the knock-out, on the old cutscene's clock: his platform sputters (.3), he falls (.85), sits dazed (1.25), the runner
+// dashes in (2.3) and punches (2.95), and he flies off
+function knockOut(dt, s, q, say) {
+  const a = s.t, t = s.t += dt, at = k => a < k && t >= k; P.y = GY; P.vy = 0; s.oy += (0 - s.oy) * Math.min(1, 5 * dt);
+  P.x = s.m + 224 * ez((t - 2.3) / .3); co = s.m - P.x;
+  s.f = t < 2.3 ? 18 : t < 2.6 ? 11 : t < 2.95 ? 16 : t < 3.75 ? 17 : 13;
+  const bx = s.m + 548, hx = s.m + 300;
+  if (t < .85 && Math.random() < .5) burst(bx - 50 + Math.random() * 100, 262, Math.random() < .5 ? '#ffd08a' : q.lip, 2, 200, 4);
   if (at(1.25)) { shake = .4; burst(hx, GY - 6, '#aab2ff', 26, 300, 6); cue('land'); beep(110, .3, 'square', .07, 40); }
   if (at(2.3)) { cue('swing'); beep(500, .25, 'sawtooth', .04, 900); if (mode == 'play') ArcadeAudio.voice(hero, 'punch'); }
   if (at(2.95)) {
-    shake = .55; flash = .14; cue('ko'); if (mode == 'play') ArcadeAudio.voice?.(q.id, 'ko'); beep(90, .45, 'square', .08, 35); burst(hx - 26, GY - 92, '#ffc93c', 26, 620, 7); burst(hx - 26, GY - 92, '#fff', 12, 420, 5);
+    shake = .55; flash = .14; cue('ko'); say('ko'); beep(90, .45, 'square', .08, 35); burst(hx - 26, GY - 92, '#ffc93c', 26, 620, 7); burst(hx - 26, GY - 92, '#fff', 12, 420, 5);
     for (let i = 0; i < 14; i++) s.par.push({x: hx, y: GY - 90, vx: -260 + Math.random() * 760, vy: -260 - Math.random() * 520, r: Math.random() * 6, w: -9 + Math.random() * 18, s: .45 + Math.random() * .4});
+    kos++; coins += KO; unlock();
   }
   if (at(3.13)) beep(700, .7, 'triangle', .05, 1800); if (at(4.05)) beep(1900, .15, 'triangle', .05);
   if (t > 3.13) for (const p of s.par) { p.vy += 1500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.w * dt; const g0 = GY - 20 * p.s; if (p.y > g0) { p.y = g0; p.vy *= -.35; p.vx *= .6; p.w *= .4; } }
   if (t >= SP) { beaten[s.z] = 1; SC = null; P.sp = base(P.x); P.inv = .6; }
-  sparks(dt);
 }
 const star = (x, y, r, n, c, a = 0) => { const p = []; for (let i = 0; i < n * 2; i++) { const q = i / n * Math.PI + a, k = i & 1 ? r * .52 : r; p.push([x + Math.cos(q) * k, y + Math.sin(q) * k]); } pol(g, p, c); };
 function sceneArt() {
-  const s = SC, t = s.t, o = 1 - ez(t / .3), X = s.m + 548 - cam + s.dx * o, Y = 240 + s.dy * o, hx = s.m + 300 - cam, q = Z[s.z];
+  const s = SC, t = s.t, o = s.ph == 'in' ? 1 - ez(s.ft / .5) : 0, X = s.m + 548 - cam + s.dx * o, Y = 240 + s.oy + s.dy * o, hx = s.m + 300 - cam, q = Z[s.z];
+  if (s.ph != 'out') {                                 // the duel: he rides his platform; the throw flies between them
+    const u = s.ph == 'flee' ? ez(s.ft / 1.5) : 0;
+    bossAt(s.z, X + u * 560, Y - u * 280 + Math.sin(T * 1.7) * 5, s.ph == 'in' ? BP.idle : s.bf);
+    if (s.ph == 'fight') {
+      const h = s.shot, px = s.m + 22 - cam, py = GY - 58;
+      if (h && !h.back) {                              // a ring closes on the runner and turns gold when it is time to swing
+        const left = (1 - h.u) * h.d, on = left <= s.win; g.strokeStyle = on ? '#ffc93c' : '#f9ead0'; g.globalAlpha = on ? 1 : .55; g.lineWidth = on ? 5 : 3; g.beginPath(); g.arc(px, py, 26 + left * 150, 0, TAU); g.stroke(); g.globalAlpha = 1;
+        if (on) Tx('Dash!', px, py - 92, 36, '#ffc93c', 'center');
+      }
+      if (h) { const [x, y] = shotAt(s); if (h.back) streak(x - cam + 20, y, '#fff'); junk(s.z, x - cam, y, .95, h.r); }
+    }
+    return;
+  }
   // platform: sputters, tips, falls away
-  { const u = Math.max(0, t - .85), j = t > .3 && t < .85 ? Math.sin(T * 70) * 4 : 0, y = Y + j + u * u * 1300; if (y < H + 80) { g.save(); g.translate(X, y + 7); g.rotate(t > .3 ? Math.min(.9, Math.max(0, t - .55) * 1.1) : 0); R(-66, -12, 132, 24, '#0a0409'); R(-63, -9, 126, 18, q.top); R(-63, -9, 126, 5, t < .3 || T * 18 & 1 ? q.lip : '#3a1526'); g.restore(); } }
+  { const u = Math.max(0, t - .85), j = t < .85 ? Math.sin(T * 70) * 4 : 0, y = Y + j + u * u * 1300; if (y < H + 80) { g.save(); g.translate(X, y + 7); g.rotate(Math.min(.9, Math.max(0, t - .55) * 1.1)); R(-66, -12, 132, 24, '#0a0409'); R(-63, -9, 126, 18, q.top); R(-63, -9, 126, 5, T * 18 & 1 ? q.lip : '#3a1526'); g.restore(); } }
   const V = (f, x, y, sc, r = 0) => { g.save(); g.translate(x, y - 80 * sc); g.rotate(r); g.translate(0, 80 * sc); Sprites.villain(g, q.id, f, 0, 0, sc); g.restore(); };
-  if (t < .85) V(t < .3 ? BP.tired : BP.startled, X + (t > .3 ? Math.sin(T * 60) * 3 : 0), Y, 1);
-  else if (t < 1.25) { const u = (t - .85) / .4; V(BP.fall, X + (hx - X) * u, 240 + (GY - 240) * u * u, 1, -u * .5); }
+  if (t < .85) V(BP.startled, X + Math.sin(T * 60) * 3, Y, 1);
+  else if (t < 1.25) { const u = (t - .85) / .4; V(BP.fall, X + (hx - X) * u, Y + (GY - Y) * u * u, 1, -u * .5); }
   else if (t < 3.13) {
     const j = t >= 2.95 ? Math.sin(T * 120) * 5 : 0; g.globalAlpha = .45; g.fillStyle = '#000'; g.beginPath(); g.ellipse(hx, GY + 4, 52, 7, 0, 0, TAU); g.fill(); g.globalAlpha = 1;
     V(t < 2.95 ? BP.dazed : BP.ko, hx + j, GY + 2, 1, t < 1.85 ? -.12 : t < 2.95 ? Math.sin(T * 5) * .05 : .16);
@@ -239,12 +366,27 @@ function sceneArt() {
   else { const u = t - 3.13; if (u < .95) V(BP.ko, hx + u * 470, GY - u * 560 + u * u * 120, Math.max(.12, 1 - u * .95), u * 11); else if (u < 1.5) { const k = Math.sin((u - .95) / .55 * Math.PI); star(hx + 446, GY - 425, 34 * k, 4, '#fff', T); star(hx + 446, GY - 425, 18 * k, 4, '#7de8ff', -T); } }
   for (const p of s.par) if (t > 3) junk(s.z, p.x - cam, p.y, p.s, p.r);
 }
-function sceneFront() { const s = SC, t = s.t, hx = s.m + 300 - cam; if (t > 2.95 && t < 3.5) { const k = Math.min(1, (t - 2.95) * 14); g.globalAlpha = Math.min(1, (3.5 - t) * 5); star(hx + 26, GY - 186, 88 * k, 11, '#12060d', .2); star(hx + 26, GY - 186, 79 * k, 11, '#ff4d6a', .2); star(hx + 26, GY - 186, 59 * k, 11, '#ffc93c', .35); Tx('POW!', hx + 26, GY - 186, 54 * k, '#fff', 'center'); g.globalAlpha = 1; } }
+function sceneFront() {
+  const s = SC, t = s.t, hx = s.m + 300 - cam;
+  if (lossT > 0 && s.ph == 'fight') { g.globalAlpha = Math.min(1, lossT * 2); Tx('-' + lost, P.x - cam, P.y - 150 - (1.1 - lossT) * 34, 40, '#ff6f8a', 'center'); g.globalAlpha = 1; }
+  if (s.ph != 'out') return;
+  if (t > 2.95 && t < 3.5) { const k = Math.min(1, (t - 2.95) * 14); g.globalAlpha = Math.min(1, (3.5 - t) * 5); star(hx + 26, GY - 186, 88 * k, 11, '#12060d', .2); star(hx + 26, GY - 186, 79 * k, 11, '#ff4d6a', .2); star(hx + 26, GY - 186, 59 * k, 11, '#ffc93c', .35); Tx('POW!', hx + 26, GY - 186, 54 * k, '#fff', 'center'); g.globalAlpha = 1; }
+  if (t > 3 && t < 4.3) { g.globalAlpha = Math.min(1, (4.3 - t) * 3); coinAt(P.x - cam - 34, GY - 150 - (t - 3) * 40, 15); Tx('+' + KO, P.x - cam - 14, GY - 150 - (t - 3) * 40, 40, '#ffe08a'); g.globalAlpha = 1; }
+}
 const zoomOf = () => SC ? 1 + .2 * ez((SC.t - .55) / .5) * (1 - ez((SC.t - 3.7) / .8)) + (SC.t > 2.95 ? .12 * Math.max(0, 1 - (SC.t - 2.95) * 2.2) : 0) : 1;
 function sceneHud() {
-  const t = SC.t, e = Math.min(ez(t / .4), ez((SP - t) / .4)), b = 46 * e, q = Z[SC.z], next = Z[SC.z + 1]; R(0, 0, W, b, '#050208'); R(0, H - b, W, b, '#050208');
+  const s = SC, t = s.t, q = Z[s.z], next = Z[s.z + 1], then = next ? 'Next up: ' + next.alias : 'All six faced. Run for the Brax Lab!';
+  const e = s.ph == 'out' ? ez((SP - t) / .4) : s.ph == 'in' ? ez(s.ft / .4) : s.ph == 'flee' ? 1 - ez((s.ft - 1.2) / .4) : 1, b = 46 * e; R(0, 0, W, b, '#050208'); R(0, H - b, W, b, '#050208');
   const cap = (a, z, u, v, c) => { if (t > a && t < z) { g.globalAlpha = Math.min(1, (t - a) * 6, (z - t) * 6); Tx(u, W / 2, 96, 66, c, 'center'); Tx(v, W / 2, 142, 30, '#f9ead0', 'center'); g.globalAlpha = 1; } };
-  cap(1.35, 2.5, q.alias, q.down, '#fff'); cap(3.55, SP - .1, q.ko, next ? 'Next up: ' + next.alias : 'All six down. Run for the Brax Lab!', '#ffc93c');
+  if (s.ph == 'out') { cap(1.35, 2.5, q.alias, q.down, '#fff'); cap(3.55, SP - .1, q.ko, next ? 'Next up: ' + next.alias : 'All six down. Run for the Brax Lab!', '#ffc93c'); return; }
+  g.globalAlpha = e; Tx('Showdown: ' + q.alias, W / 2, 23, 34, q.lip, 'center');
+  if (s.ph == 'flee') { Tx('He got away!', W / 2, 110, 62, '#fff', 'center'); Tx(then, W / 2, 154, 30, '#f9ead0', 'center'); }
+  else {
+    Tx('Dash at the right moment to bat it back. Jump to dodge.', W / 2, H - 23, 26, '#f9ead0', 'center');
+    for (let i = 0; i < HITS; i++) { const x = W / 2 - 44 + i * 44; g.beginPath(); g.arc(x, 74, 15, 0, TAU); g.fillStyle = '#12060d'; g.fill(); g.beginPath(); g.arc(x, 74, 11, 0, TAU); g.fillStyle = i < s.hits ? '#ffc93c' : '#3a1526'; g.fill(); }
+    Tx('Throws left: ' + (SHOTS - s.shots), W / 2, 106, 22, '#c9a98f', 'center');
+  }
+  g.globalAlpha = 1;
 }
 
 // ---- drawing -----------------------------------------------------------
@@ -338,9 +480,23 @@ function device(s) {
   const x = s.a - cam, w = s.b - s.a; if (x > W + 20 || x + w < -20) return; const d = DEF[s.d], L = s.y2 == null ? w : Math.hypot(w, s.y2 - s.y), an = s.y2 == null ? 0 : Math.atan2(s.y2 - s.y, w);
   g.save(); g.imageSmoothingEnabled = true; g.translate(x, s.y); g.rotate(an); g.drawImage(DEV[s.d == 'slate' && s.y2 < s.y ? 'slateUp' : s.d], 0, 0, L, d[1] * L / d[0]); g.globalAlpha = .3; R(6, -5, L - 12, 9, d[2]); g.globalAlpha = 1; R(6, -1, L - 12, 3.5, d[2]); g.restore(); g.imageSmoothingEnabled = false;
 }
+// Floating platforms by kind: light colour and label. A plain shelf is a BraX3.
+const PLAT = {shelf: ['#7de8ff', 'BraX3'], stair: ['#c6ff00', 'Wink'], move: ['#39d6c4', 'Slide'], lift: ['#ffc93c', 'Lift'], crumb: ['#ff6a45', '']};
+function pad(j) {
+  const x = j.x - cam; if (x < -60 || x > W + 60) return; const h = 16 - (j.t > 0 ? j.t / .3 * 10 : 0);
+  R(x - 32, GY - 5, 64, 9, '#12121a'); for (let i = 0; i < 3; i++) R(x - 14, GY - 5 - h * (i + 1) / 4, 28, 2, '#8b93e0');
+  rr(g, x - 30, GY - 10 - h, 60, 9, 3, '#39d6c4', '#07060c', 2); pol(g, [[x - 9, GY - 13 - h], [x, GY - 24 - h], [x + 9, GY - 13 - h]], '#e9fffb');
+}
 function ground(s) {
   const a = s.a - cam, b = Math.min(s.b - cam, W + 60); if (a > W || b < 0) return; const x = Math.max(a, -60), w = b - x;
-  if (s.p) { rr(g, a - 2, s.y - 1, w + 4, 26, 11, lg(g, 0, s.y, 0, s.y + 24, '#777e98', '#23252f'), '#07060c', 3); R(a + 8, s.y, w - 16, 3, '#7de8ff'); R(a + 22, s.y + 10, 26, 6, '#12121a'); R(a + 54, s.y + 10, 12, 6, '#12121a'); Tx('BraX3', a + w - 34, s.y + 14, 17, '#e8ecff', 'center'); for (let i = 0; i < 3; i++) { g.globalAlpha = .6 - i * .18; R(a + w / 2 - 22 + i * 5, s.y + 30 + i * 8, 44 - i * 10, 5, N); } g.globalAlpha = 1; return; }
+  if (s.p) {
+    if (s.y > H + 40) return;
+    const [c, name] = PLAT[s.k] || PLAT.shelf, crumb = s.k == 'crumb', A = a + (crumb && s.t ? Math.sin(T * 90) * Math.min(3, s.t * 9) : 0);
+    rr(g, A - 2, s.y - 1, w + 4, 26, crumb ? 3 : 11, lg(g, 0, s.y, 0, s.y + 24, crumb ? '#9a7b62' : '#777e98', '#23252f'), '#07060c', 3); R(A + 8, s.y, w - 16, 3, c);
+    if (crumb) { line(g, [[A + w * .3, s.y + 2], [A + w * .38, s.y + 12], [A + w * .32, s.y + 23]], '#12060d', 2); line(g, [[A + w * .66, s.y + 2], [A + w * .6, s.y + 10], [A + w * .7, s.y + 23]], '#12060d', 2); return; }
+    R(A + 22, s.y + 10, 26, 6, '#12121a'); R(A + 54, s.y + 10, 12, 6, '#12121a'); Tx(name, A + w - 34, s.y + 14, 17, '#e8ecff', 'center');
+    for (let i = 0; i < 3; i++) { g.globalAlpha = .6 - i * .18; R(A + w / 2 - 22 + i * 5, s.y + 30 + i * 8, 44 - i * 10, 5, s.k ? c : N); } g.globalAlpha = 1; return;
+  }
   R(x, s.y, w, H, '#0a0810'); g.fillStyle = lg(g, 0, s.y, 0, s.y + 110, '#3a0c1a', '#0a0810'); g.fillRect(x, s.y + 22, w, 100);
   R(x, s.y, w, 15, '#3b4080'); R(x, s.y, w, 4, '#b4bcff'); R(x, s.y + 15, w, 7, '#12060d'); g.globalAlpha = .3; R(x, s.y + 13, w, 14, N); g.globalAlpha = 1; R(x, s.y + 18, w, 4, '#ff5d78');
   for (let m = Math.floor((x + cam) / 64); m * 64 - cam < b; m++) { const px = m * 64 - cam, r = rnd(m); if (px < x || px + 52 > b) continue; R(px, s.y + 4, 2, 11, '#14153a'); const X = px + 6, Y = s.y + 44 + r * 18; line(g, [[X, Y], [X + 14, Y - 9], [X + 34, Y - 9], [X + 46, Y + 2], [X + 46, Y + 16]], '#5a1526', 2); if (r > .5) line(g, [[X + 14, Y - 9], [X + 8, Y + 22], [X + 24, Y + 34]], '#3a0f1c', 2); }
@@ -512,7 +668,7 @@ function hud() {
   else if (card > 0 && endT == 0) { const a = Math.min(1, card * 2, (2.6 - card) * 4); g.globalAlpha = a; Tx(Z[z].alias, W / 2 - 50, 140, 62, '#fff', 'center'); Tx(lap > 1 ? 'Lap ' + lap + ': grab the coins you missed' : Z[z].say, W / 2 - 50, 184, 30, Z[z].lip, 'center'); g.globalAlpha = 1; }
 }
 function endCard() {
-  R(0, 0, W, H, '#0a0409a8'); const x = W / 2; R(x - 290, 84, 580, 372, '#16070fee'); R(x - 290, 84, 580, 6, gift ? '#39d6c4' : N); Tx('Time is up', x, 134, 66, '#fff', 'center'); Tx(coins + ' of ' + ALL + ' Brax Coins', x, 186, 38, '#ffc93c', 'center');
+  R(0, 0, W, H, '#0a0409a8'); const x = W / 2; R(x - 290, 84, 580, 372, '#16070fee'); R(x - 290, 84, 580, 6, gift ? '#39d6c4' : N); Tx('Time is up', x, 134, 66, '#fff', 'center'); Tx(coins + ' of ' + ALL + ' Brax Coins', x, 184, 38, '#ffc93c', 'center'); Tx(kos + ' of ' + NZ + ' bosses knocked out', x, 218, 24, '#c9a98f', 'center');
   if (gift) {
     const s = opened ? 0 : Math.sin(T * 22) * (T * 1.2 % 1 < .35 ? 3 : 0); giftBox(x + s, opened ? 318 : 302, opened ? 1.5 : 1.6, opened);
     if (opened > .3) star(x, 262, 34 + Math.sin(T * 6) * 3, 5, '#ffc93c', T);
@@ -530,7 +686,7 @@ function scene() {
   boss(z); for (const s of D) device(s); voids(); for (const s of G) if (!s.p && !s.d) ground(s);
   // a pillar marks where one boss's stretch ends and the next begins
   for (let i = 1; i < NZ; i++) { const X = i * ZL - cam; if (X > -80 && X < W + 80) { R(X - 22, -100, 44, GY + 100, '#0a0409'); g.globalAlpha = .3; R(X - 19, -100, 13, GY + 100, Z[i].lip); g.globalAlpha = 1; R(X - 15, -100, 5, GY + 100, Z[i].lip); R(X + 12, -100, 4, GY + 100, '#8b93e0'); } }
-  for (const s of G) if (s.p) ground(s);
+  for (const j of J) pad(j); for (const s of G) if (s.p) ground(s);
   const E = END + 120 - cam; if (E < W + 200) { R(E - 74, GY - 210, 148, 210, '#0a0409'); const d = g.createLinearGradient(0, GY - 200, 0, GY); d.addColorStop(0, '#39d6c4'); d.addColorStop(1, '#e9fffb'); g.fillStyle = d; g.fillRect(E - 62, GY - 198, 124, 198); R(E - 84, GY - 252, 168, 46, '#0a0409'); R(E - 80, GY - 248, 160, 38, '#8e1d43'); Tx('Brax Lab', E, GY - 228, 34, '#fff', 'center'); }
   for (const k of K) { const x = k.x - cam; if (!k.got && x > -20 && x < W + 20) coinAt(x, k.y + Math.sin(T * 3 + k.x) * 3, 15, k.x / 36); }
   for (const u of U) { const x = u.x - cam; if (!u.got && x > -40 && x < W + 40) { g.save(); g.shadowColor = '#7dfff0'; g.shadowBlur = 30; Sprites.shot(g, IT.brax3, x, u.y + Math.sin(T * 3) * 6, 1.7, T); g.restore(); Tx('BraX3', x, u.y - 44, 20, '#7dfff0', 'center'); } }
@@ -574,11 +730,11 @@ function openGift() {
 function endAction() { if (endT < 1) return; if (gift && !opened) openGift(); else if (prize != 'pending' && prize != 'wheel') toSelect(); }
 function press(n) {
   if (hooks.modal?.() || screen == 'select' || attract) return;
-  if (mode == 'play') { if (!pause && !SC) A[n](); }
+  if (mode == 'play') { if (pause) return; if (SC) duel(n); else A[n](); }
   else if (mode == 'win') endAction();
 }
 
-// The run music moves on by itself after every run; the Next song button, or N, skips ahead at any time.
+// Every run gets a song picked at random; the Next song button, or N, skips to the next one at any time.
 const showSong = () => { for (const el of document.querySelectorAll('.song-name')) el.textContent = ArcadeAudio.title; };
 function nextSong() { ArcadeAudio.start(); ArcadeAudio.nextTrack(); showSong(); }
 
@@ -650,6 +806,6 @@ return {
   playing: () => mode == 'play',
   state: () => attract ? 'attract' : screen == 'select' ? 'select' : mode == 'play' ? 'play' : 'over',
   // Automated checks only: drives the game without a display. Present only when the page is opened with ?test.
-  test: !new URLSearchParams(location.search).has('test') ? undefined : {step, scene, reset, bot, A, press, pad: pollPad, get s() { return {x: P.x, y: P.y, hits: P.hits, lap, coins, n: K.length, mode, tm, gift, opened, prize, hero, zone: zi(P.x), beaten: beaten.filter(Boolean).length, scene: !!SC, END, ZL}; }, O: () => O, put(c, t) { coins = c; if (c >= GOAL) gift = 1; if (t != null) tm = t; }, set miss(v) { botMiss = v; }, set loss(v) { loss = v; }}
+  test: !new URLSearchParams(location.search).has('test') ? undefined : {step, scene, reset, bot, A, press, pad: pollPad, get s() { return {x: P.x, y: P.y, hits: P.hits, lap, coins, n: K.length, mode, tm, gift, opened, prize, hero, zone: zi(P.x), beaten: beaten.filter(Boolean).length, kos, scene: !!SC, phase: SC ? SC.ph : '', END, ZL}; }, O: () => O, K: () => K, G: () => G, U: () => U, J: () => J, SC: () => SC, put(c, t) { coins = c; if (c >= GOAL) gift = 1; if (t != null) tm = t; }, set miss(v) { botMiss = v; }, set loss(v) { loss = v; }}
 };
 })();

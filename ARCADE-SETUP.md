@@ -1,6 +1,6 @@
 # Brax Run: arcade cabinet setup
 
-Brax Run is the game this cabinet runs now: a two-minute side-scrolling run. The player picks one of six runners, then jumps, slides and dashes past six tech bosses while collecting Brax Coins. It replaces the Gates Crash fighting game; the folder, the launch scripts and the Windows startup shortcut keep the Gates Crash name.
+Brax Run is the game this cabinet runs now: a three-minute side-scrolling run. The player picks one of six runners, then jumps, slides and dashes past six tech bosses while collecting Brax Coins. It replaces the Gates Crash fighting game; the folder, the launch scripts and the Windows startup shortcut keep the Gates Crash name.
 
 The PC inside (or next to) the cabinet is the game host. It runs a small local server and shows the game full screen.
 **No internet is needed to play, spin the wheel, or use the staff menu.** Internet is only needed for "Get latest from GitHub".
@@ -24,8 +24,8 @@ The game needs three buttons: **jump**, **slide** and **dash**. It reads both ke
 
 ## How a run goes
 - The player chooses a runner: Rob, Dominic, Linus, Phil, Edward or Richard.
-- The run lasts two minutes. Each of the six bosses owns a stretch of the course and throws his own hazards; at the end of his stretch the runner knocks him out and the next one takes over.
-- There are no lives. A hit or a fall costs coins (Easy 12, Normal 15, Hard 25) and slows the runner for a moment.
+- The run lasts three minutes on the clock. Each of the six bosses owns a stretch of the course and throws his own hazards. At the end of his stretch he stops for a showdown: he hurls things at the runner, and a dash at the right moment bats one back. Three hits knock him out for 15 bonus coins; after five throws he gets away. The clock waits during a showdown, so a whole game takes close to four minutes.
+- There are no lives. A hit or a fall costs coins (Easy 5, Normal 7, Hard 12; half that for a throw that lands in a showdown) and slows the runner for a moment.
 - 500 coins unlock the **Mystery gift**. On a cabinet with the prize wheel on, opening the gift is the spin.
 
 ## Attract mode
