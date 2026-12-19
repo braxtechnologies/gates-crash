@@ -30,6 +30,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 #mix label{display:flex;align-items:center;gap:8px}
 #mix input{width:110px;accent-color:var(--gold)}
 #mix button{background:none;border:2px solid var(--cream);color:var(--cream);font-size:20px;min-height:36px;padding:0 12px}
+#now-playing{margin-left:-12px;opacity:.85}
+#pause-panel small{font-size:clamp(14px,2cqw,26px);color:var(--cream)}
 .pad-help{margin-left:auto;opacity:.8}
 
 /* ---- start screen: sits on the game screen and scales with it ---- */

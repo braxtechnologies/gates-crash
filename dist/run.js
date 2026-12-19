@@ -195,7 +195,7 @@ function step(dt) {
   const z = zi(P.x); if (z != seen) { seen = z; card = 2.6; }
   if (tm <= 0) {
     if (mode == 'demo') reset('demo', attract ? 0 : 420);
-    else { mode = 'win'; endT = .01; saveBest(); ArcadeAudio.sync(false); ArcadeAudio.nextTrack(); ArcadeAudio.effect(gift ? 'win' : 'draw'); if (gift) { ArcadeAudio.sfx('cheer'); ArcadeAudio.voice(hero, 'win'); } syncUi(); hooks.end?.({coins, gift: !!gift, hero}); }
+    else { mode = 'win'; endT = .01; saveBest(); ArcadeAudio.sync(false); ArcadeAudio.nextTrack(); showSong(); ArcadeAudio.effect(gift ? 'win' : 'draw'); if (gift) { ArcadeAudio.sfx('cheer'); ArcadeAudio.voice(hero, 'win'); } syncUi(); hooks.end?.({coins, gift: !!gift, hero}); }
   }
   // through the Lab door and round again: only missed coins are left, and the bosses are back
   else if (P.x > END + 120 && P.on) { P.x -= END + 120; lap++; flash = .5; seen = -1; FX = []; beaten = []; for (const o of O) o.dead = o.th = o.f = o.hk = o.ps = 0; for (const u of U) u.got = 0; P.y = GY; P.on = G[0]; P.inv = 1; cam = P.x - 300; cue('blast'); beep(300, .5, 'triangle', .07, 900); }
@@ -578,6 +578,10 @@ function press(n) {
   else if (mode == 'win') endAction();
 }
 
+// The run music moves on by itself after every run; the Next song button, or N, skips ahead at any time.
+const showSong = () => { for (const el of document.querySelectorAll('.song-name')) el.textContent = ArcadeAudio.title; };
+function nextSong() { ArcadeAudio.start(); ArcadeAudio.nextTrack(); showSong(); }
+
 // ---- input -------------------------------------------------------------
 // Old cabinets are wired for the fighter's keys, so those still work: J jumps, K and I dash, L and U slide.
 const KEY = {Space: 'jump', ArrowUp: 'jump', KeyW: 'jump', KeyJ: 'jump', ArrowDown: 'slide', KeyS: 'slide', KeyL: 'slide', KeyU: 'slide', ArrowRight: 'dash', KeyD: 'dash', ShiftLeft: 'dash', KeyK: 'dash', KeyI: 'dash'};
@@ -585,6 +589,7 @@ const bindings = {pause: 'KeyP'};
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || hooks.modal?.() || attract) return;
   ArcadeAudio.start();
+  if (e.code == 'KeyN' && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); if (!e.repeat) nextSong(); return; }
   if (screen == 'select') { Menu.key(e, $('select')); return; }
   if (mode == 'play' && (e.code == bindings.pause || e.code == 'Escape')) { e.preventDefault(); if (!e.repeat) toggle(); return; }
   if (pause) { Menu.key(e, pausePanel); return; }
@@ -595,6 +600,7 @@ addEventListener('keyup', e => { if (e.code == 'Space' && mode == 'play') e.prev
 for (const [id, n] of [['bj', 'jump'], ['bs', 'slide'], ['bd', 'dash']]) { $(id).onpointerdown = e => { e.preventDefault(); ArcadeAudio.start(); press(n); }; $(id).onclick = e => { if (!e.detail) press(n); }; }
 C.onpointerdown = () => { ArcadeAudio.start(); press('jump'); };
 pauseButton.onclick = toggle; $('resume').onclick = toggle; $('quit').onclick = toSelect;
+$('next-song').onclick = e => { nextSong(); e.currentTarget.blur(); }; $('pause-song').onclick = nextSong; showSong();
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode == 'play' && !pause) toggle(); });
 for (const [id, i] of [['music-level', 0], ['effects-level', 1]]) $(id).addEventListener('input', () => ArcadeAudio.levels(...[0, 1].map(k => k == i ? $(id).value / 100 : NaN)));
 ArcadeAudio.levels($('music-level').value / 100, $('effects-level').value / 100);

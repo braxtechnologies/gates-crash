@@ -12,6 +12,7 @@ const ArcadeAudio = (() => {
   };
   // Run music: one track per run, in rotation. Only the current track is kept decoded (a three-minute song is about 70 MB in memory).
   const scores = ['corridor-sprint.mp3', 'go.mp3', 'tiny-heroes.mp3', 'smash-jump.mp3'];
+  const titles = ['Corridor Sprint', 'Go', 'Tiny Heroes', 'Smash! Jump!'];   // shown beside the Next song button, in the same order
   let track = 0;
   try { track = (parseInt(localStorage.getItem('gates-track'), 10) || 0) % scores.length; } catch {}
   const assets = {score: scores[track], bank: 'arcade-cues.wav'};
@@ -111,7 +112,8 @@ const ArcadeAudio = (() => {
     reconcileScore();
   }
 
-  // Moves on to the next track from its start. Call when a run ends, so the track is loaded before the next run.
+  // Moves on to the next track from its start. The game calls it when a run ends, so the track is loaded before the next run,
+  // and the Next song button calls it at any time: during a run the new track starts as soon as it has loaded.
   function nextTrack() {
     track = (track + 1) % scores.length;
     try { localStorage.setItem('gates-track', track); } catch {}
@@ -238,5 +240,5 @@ const ArcadeAudio = (() => {
     voices++;
     osc.start(now); osc.stop(now + length);
   }
-  return {start, sync, effect, levels, countIn, tone, nextTrack, rewind, voice, loadVoice, sfx, get track() { return scores[track]; }};
+  return {start, sync, effect, levels, countIn, tone, nextTrack, rewind, voice, loadVoice, sfx, get track() { return scores[track]; }, get title() { return titles[track] || scores[track]; }};
 })();
