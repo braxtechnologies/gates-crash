@@ -10,10 +10,14 @@ const ArcadeAudio = (() => {
     ledge: [3.333946, .15], ko: [3.515941, .91], win: [4.457937, 1.26],
     lose: [5.749932, 1.12], draw: [6.901927, .96]
   };
-  const assets = {score: 'interrupt-vector.mp3', bank: 'arcade-cues.wav'};
+  // Run music: one track per run, in rotation. Only the current track is kept decoded (a three-minute song is about 70 MB in memory).
+  const scores = ['corridor-sprint.mp3', 'go.mp3', 'tiny-heroes.mp3', 'smash-jump.mp3'];
+  let track = 0;
+  try { track = (parseInt(localStorage.getItem('gates-track'), 10) || 0) % scores.length; } catch {}
+  const assets = {score: scores[track], bank: 'arcade-cues.wav'};
   const buffers = {}, pending = {}, retryAt = {}, lastEffect = {};
   const root = new URL('assets/audio/', document.currentScript.src);
-  let context, musicBus, effectBus, duckBus;
+  let context, musicBus, effectBus, duckBus, voiceBus;
   let music = .46, effects = .78, playing = false;
   let scoreNode, scoreStart = 0, offset = 0;
   let voices = 0;
@@ -52,16 +56,17 @@ const ArcadeAudio = (() => {
     if (buffers[key]) return Promise.resolve();
     if (pending[key]) return pending[key];
     if (Date.now() < (retryAt[key] || 0)) return Promise.resolve();
-    pending[key] = fetch(new URL(assets[key], root))
+    const file = assets[key];
+    const load = pending[key] = fetch(new URL(file, root))
       .then(response => {
         if (!response.ok) throw new Error('Audio asset unavailable');
         return response.arrayBuffer();
       })
       .then(data => context.decodeAudioData(data))
-      .then(buffer => { buffers[key] = buffer; reconcileScore(); })
-      .catch(() => { retryAt[key] = Date.now() + 3000; })
-      .finally(() => { delete pending[key]; });
-    return pending[key];
+      .then(buffer => { if (assets[key] !== file) return; buffers[key] = buffer; reconcileScore(); })
+      .catch(() => { if (assets[key] === file) retryAt[key] = Date.now() + 3000; })
+      .finally(() => { if (pending[key] === load) delete pending[key]; });
+    return load;
   }
 
   // Call from Start, a keyboard press, or another user gesture to unlock audio.
@@ -81,6 +86,9 @@ const ArcadeAudio = (() => {
       duckBus = context.createGain();
       musicBus.gain.value = music;
       effectBus.gain.value = effects;
+      voiceBus = context.createGain();
+      voiceBus.gain.value = 1.5;
+      voiceBus.connect(effectBus);
       duckBus.connect(musicBus);
       musicBus.connect(master);
       effectBus.connect(master);
@@ -100,6 +108,55 @@ const ArcadeAudio = (() => {
     if (playing === next) return;
     playing = next;
     reconcileScore();
+  }
+
+  // Moves on to the next track from its start. Call when a run ends, so the track is loaded before the next run.
+  function nextTrack() {
+    track = (track + 1) % scores.length;
+    try { localStorage.setItem('gates-track', track); } catch {}
+    if (scoreNode) { scoreNode.stop(); scoreNode.disconnect(); scoreNode = null; }
+    assets.score = scores[track];
+    delete buffers.score; delete pending.score; retryAt.score = 0; offset = 0;
+    if (context) loadAsset('score');
+  }
+  // Starts the current track from the top the next time it plays. Call when a run is abandoned.
+  function rewind() { if (!scoreNode) offset = 0; }
+
+  // Character voices (see voices.js). Heroes and bosses each have one channel, so a boss can laugh while the hero yelps,
+  // and a more urgent line cuts in on a lesser one.
+  const voiceBuffers = {}, voiceLoading = {}, channels = {hero: {until: 0, rank: 0}, boss: {until: 0, rank: 0}}, spoken = {}, pick = {};
+  const RANK = {ko: 5, panic: 5, punch: 5, win: 5, intro: 4, start: 4, gift: 4, laugh: 3, hurt: 3, angry: 2, attack: 2, tired: 2, taunt: 1};
+  const bankOf = id => typeof voiceBank !== 'undefined' && voiceBank[id];
+  function loadVoice(id) {
+    const bank = bankOf(id);
+    if (!context || !bank || voiceBuffers[id] || voiceLoading[id]) return;
+    voiceLoading[id] = fetch(new URL('../voice/' + bank.file, root))
+      .then(response => { if (!response.ok) throw new Error('Voice unavailable'); return response.arrayBuffer(); })
+      .then(data => context.decodeAudioData(data))
+      .then(buffer => { voiceBuffers[id] = buffer; })
+      .catch(() => {})
+      .finally(() => { delete voiceLoading[id]; });
+  }
+  function voice(id, kind) {
+    const bank = bankOf(id);
+    if (!context || !bank || !effects || document.hidden || context.state !== 'running') return;
+    const buffer = voiceBuffers[id], lines = bank.cues[kind];
+    if (!buffer) { loadVoice(id); return; }
+    if (!lines?.length) return;
+    const now = context.currentTime, rank = RANK[kind] || 1, channel = channels[bank.hero ? 'hero' : 'boss'], key = id + kind;
+    if (now < channel.until && rank <= channel.rank) return;            // still talking, and this is no more urgent
+    if (rank < 4 && now - (spoken[key] ?? -99) < (rank < 2 ? 9 : 3.5)) return;  // not the same kind of line again so soon
+    if (channel.node) { try { channel.node.stop(); } catch {} }
+    const [at, length] = lines[pick[key] = ((pick[key] ?? -1) + 1) % lines.length];
+    const node = context.createBufferSource();
+    node.buffer = buffer;
+    node.connect(voiceBus);
+    node.onended = () => { node.disconnect(); if (channel.node === node) channel.node = null; };
+    node.start(now, at, length);
+    channel.node = node; channel.until = now + length; channel.rank = rank; spoken[key] = now;
+    duckBus.gain.cancelScheduledValues(now);
+    duckBus.gain.setTargetAtTime(.5, now, .03);
+    duckBus.gain.setTargetAtTime(1, now + length, .18);
   }
 
   function effect(name) {
@@ -152,5 +209,5 @@ const ArcadeAudio = (() => {
     voices++;
     osc.start(now); osc.stop(now + length);
   }
-  return {start, sync, effect, levels, countIn, tone};
+  return {start, sync, effect, levels, countIn, tone, nextTrack, rewind, voice, loadVoice, get track() { return scores[track]; }};
 })();

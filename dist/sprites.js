@@ -1,8 +1,9 @@
 'use strict';
 
 // Sprite sheets and how to draw from them.
-//   Fighter sheets (assets/roster/<id>-moves.webp): 216 px tiles, 6 columns, feet at (106, 172). All twelve characters have one.
-//   Run sheets (assets/run/<id>-run.webp): 200 x 170 tiles, 7 columns, drawn for the runner. A hero without one falls back to his fighter sheet.
+//   Fighter sheets (assets/roster/<id>-moves.webp): 216 px tiles, 6 columns, feet at (106, 172). Only a hero's fallback now.
+//   Boss sheets (assets/boss/<id>.webp): 6 columns x 3 rows of 580 x 450 cells at double size, feet centred on (290, 430).
+//   Run sheets (assets/run/<id>-run.webp): 7 columns x 3 rows of 200 x 170 tiles, stored at double size. A hero without one falls back to his fighter sheet.
 //   Shots atlas: 40 x 32 cells, 7 columns, two animation frames stacked 96 px apart.
 const Sprites = (() => {
   const TAU = Math.PI * 2, tile = 216, columns = 6, anchorX = 106, anchorY = 172;
@@ -13,8 +14,11 @@ const Sprites = (() => {
     img.src = src;
     return img;
   }
-  const fighters = {}, portraits = {}, runSheets = {dominic: image('assets/run/dominic-run.webp')};
-  for (const id of Object.keys(roster)) fighters[id] = image('assets/roster/' + id + '-moves.webp');
+  const fighters = {}, portraits = {}, runSheets = {};
+  const bossSheets = {};
+  for (const id of heroIds) fighters[id] = image('assets/roster/' + id + '-moves.webp');
+  for (const v of villains) bossSheets[v.id] = image('assets/boss/' + v.id + '.webp');
+  for (const id of heroIds) runSheets[id] = image('assets/run/' + id + '-run.webp');
   for (const id of heroIds) portraits[id] = image('assets/roster/' + id + '-portrait.webp');
   const shots = image('assets/projectiles/signature-shots.png?v=9');
   const ready = Promise.all(pending);
@@ -29,7 +33,11 @@ const Sprites = (() => {
   function hero(q, id, pose, x, y, s = 1) {
     const run = runSheets[id];
     if (run?.naturalWidth) {
-      q.drawImage(run, pose % 7 * 200, Math.floor(pose / 7) * 170, 200, 170, Math.round((x - 96 * s) * 2) / 2, Math.round((y + 3 - 160 * s) * 2) / 2, 200 * s, 170 * s);
+      // Sheets are drawn at double size (2800 x 1020) so they stay sharp on the 1920 x 1080 canvas; an older 1400 x 510 sheet still works.
+      const w = run.naturalWidth / 7, h = run.naturalHeight / 3, smooth = q.imageSmoothingEnabled;
+      q.imageSmoothingEnabled = true;
+      q.drawImage(run, pose % 7 * w, Math.floor(pose / 7) * h, w, h, Math.round((x - 96 * s) * 2) / 2, Math.round((y + 3 - 160 * s) * 2) / 2, 200 * s, 170 * s);
+      q.imageSmoothingEnabled = smooth;
       return;
     }
     const sheet = fighters[id];
@@ -45,16 +53,17 @@ const Sprites = (() => {
     q.restore();
   }
 
-  // Villain poses: 0 idle, 1 wind-up, 2 throw, 3 startled, 4 falling. Villains face left, toward the runner.
-  const villainPose = [0, 11, 20, 9, 6];
+  // Boss poses, in sheet order. Bosses are drawn facing left, toward the runner; `s` 1 makes him about 160 units tall.
+  const bossPose = {idle: 0, idle2: 1, taunt: 2, laugh: 3, wind: 4, throw: 5, angry: 6, command: 7, raise: 8, slam: 9,
+    aim: 10, summon: 11, charge: 12, tired: 13, startled: 14, fall: 15, dazed: 16, ko: 17};
+  // Draws the boss with his feet at (x, y). The fall and ko poses are airborne: their middle sits 75 units above (x, y).
   function villain(q, id, pose, x, y, s = 1) {
-    const sheet = fighters[id];
+    const sheet = bossSheets[id];
     if (!sheet?.naturalWidth) return;
-    q.save();
-    q.translate(x, y);
-    q.scale(-s, s);
-    cell(q, sheet, villainPose[pose]);
-    q.restore();
+    const smooth = q.imageSmoothingEnabled;
+    q.imageSmoothingEnabled = true;
+    q.drawImage(sheet, pose % 6 * 580, Math.floor(pose / 6) * 450, 580, 450, x - 145 * s, y - 215 * s, 290 * s, 225 * s);
+    q.imageSmoothingEnabled = smooth;
   }
 
   // One atlas cell, centred on (x, y). `item` is [cell, width, height]; `time` picks the animation frame.
@@ -68,5 +77,5 @@ const Sprites = (() => {
     q.restore();
   }
 
-  return {ready, hero, villain, shot, portraits, hasRunSheet: id => !!runSheets[id]};
+  return {ready, hero, villain, shot, portraits, bossPose, hasRunSheet: id => !!runSheets[id]};
 })();

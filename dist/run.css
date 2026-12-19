@@ -57,7 +57,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .go-row select{font:inherit;background:#1a0a14;color:var(--cream);border:2px solid var(--cream);padding:.3cqw .8cqw;min-height:34px}
 #villains{display:grid;grid-template-columns:repeat(6,1fr);gap:1.4cqw;border-top:.2cqw solid #5c1230;padding-top:1cqw}
 #villains figure{margin:0;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.6cqw}
-#villains canvas{width:5.4cqw;height:auto;image-rendering:pixelated}
+#villains canvas{width:5.4cqw;height:auto}
 #villains figcaption{font:400 clamp(12px,1.9cqw,26px)/1 var(--display);color:var(--tint)}
 
 #pause-panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;gap:1.6cqw;justify-items:stretch;text-align:center;background:#16070f;border:.4cqw solid var(--gold);padding:2.4cqw 4cqw;line-height:1.2}

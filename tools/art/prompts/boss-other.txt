@@ -1,0 +1,7 @@
+Image 1 is a video-game sprite sheet: 18 poses of one cartoon villain on a flat magenta background, in a grid of 6 columns and 3 rows. Its drawing style is the target style: bold dark outlines, cel shading, a big head on a small body, crisp clean line art, detailed expressive face.
+
+Image 2 shows three small older sprites of a DIFFERENT character: another cartoon villain. Use image 2 only for who the character is: his face, hair, glasses or beard if he has them, body build, clothes and colours.
+
+Redraw image 1 as a new sprite sheet in which every pose is performed by the character from image 2, drawn in the style of image 1. Keep exactly the same grid, the same 18 poses in the same order, the same position and size of each figure inside its cell, and the same direction each figure faces. His hands are always empty: no props, no objects. He must be recognisably the same person in all 18 poses, with the same clothes in every pose, and with the facial expression that image 1 shows for that pose: smug, smirking, mocking laugh, belly laugh, gritted teeth, shouting, furious and red-faced, stern, straining, clenched, aiming with one eye closed, wicked grin, determined scowl, exhausted and sweating, shocked, screaming, dizzy with swirly eyes, knocked out.
+
+Background: one flat pure magenta colour (#FF00FF) everywhere, no gradient, no ground shadows, no grid lines, no text, no numbers, no borders, no speech bubbles, no motion lines, no stars.
