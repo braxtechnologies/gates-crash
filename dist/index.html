@@ -47,7 +47,9 @@
 
     <div id="pause-panel" role="dialog" aria-label="Paused" hidden>
       <b>Paused</b>
+      <small>Song: <span class="song-name"></span></small>
       <button id="resume" type="button">Resume</button>
+      <button id="pause-song" type="button">Next song</button>
       <button id="quit" type="button">Change runner</button>
     </div>
   </div>
@@ -59,6 +61,8 @@
   <div id="mix">
     <label>Music <input id="music-level" type="range" min="0" max="100" value="46"></label>
     <label>Effects <input id="effects-level" type="range" min="0" max="100" value="78"></label>
+    <button id="next-song" type="button" title="Next song (N)">Next song</button>
+    <span id="now-playing">Song: <span class="song-name"></span></span>
     <button id="cabinet-fullscreen" type="button">Full screen</button>
     <span class="pad-help">Controller: A jump · B slide · X dash · Start pause</span>
   </div>
