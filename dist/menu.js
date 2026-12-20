@@ -18,6 +18,7 @@ const Menu = (() => {
     shown = id;
     document.getElementById('hero-name').textContent = roster[id].name;
     document.getElementById('hero-team').textContent = roster[id].affiliation;
+    document.getElementById('hero-perk').textContent = roster[id].perk || '';
     api.onHero?.(id);
   }
   for (const id of heroIds) {

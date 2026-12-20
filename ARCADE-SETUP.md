@@ -25,13 +25,20 @@ The game needs three buttons: **jump**, **slide** and **dash**. It reads both ke
 - The player chooses a runner: Rob, Dominic, Linus, Phil, Edward or Richard.
 - The run lasts three minutes on the clock. Each of the six bosses owns a stretch of the course and throws his own hazards. At the end of his stretch he stops for a showdown: he hurls things at the runner, and a dash at the right moment bats one back. Three hits knock him out for 15 bonus coins; after five throws he gets away. The clock waits during a showdown, so a whole game takes close to four minutes.
 - There are no lives. A hit or a fall costs coins (Easy 5, Normal 7, Hard 12; half that for a throw that lands in a showdown) and slows the runner for a moment.
-- 500 coins unlock the **Mystery gift**. Opening it on the result screen shows the champion's star. The hit penalties are set so that a run with no input ends under 500 coins on every difficulty.
+- 1,000 coins unlock the **Mystery gift**. Opening it on the result screen shows the champion's star. A run with no input ends far below that on every difficulty.
+- **Scoring extras:** each coin is worth more the longer the runner goes without a hit (x2 after 30 coins in a row, x3 after 90). Close calls, special coins, the B-R-A-X letters, the runaway coin chest, a bonus room after a perfect stretch, the final showdown against all six and three goals per run all pay bonus coins.
+- **Power-ups:** ghost mode, a coin magnet, double coins, a hover ride that saves one hit, and a super dash that charges from collected coins. Each runner has one perk, shown on the start screen.
+- **After the run:** spin tokens collected on the way each pull the slot machine once for bonus coins, then the Mystery gift, then initials for a top-ten score.
+- **Two players** take turns stretch by stretch when Players is set to 2 on the start screen. The higher total wins.
 
 ## Attract mode
 When nobody touches the cabinet for 45 seconds on the start screen, the game plays itself like a screen saver: demo run after demo run, each with a random runner, under "DEMO · PRESS ANY BUTTON TO PLAY". The **Watch demo** button on the start screen starts it at once. Any button returns to the start screen. Change the delay (or set 0 to turn it off) in the staff menu under Game settings.
 
+## High scores
+The top ten scores and a ghost of the best run are kept in the cabinet's browser profile (`data/chrome-profile`), so they survive restarts. The demo shows the score to beat and the table. To clear them for a new show day, use **Clear high scores** in the staff quick menu.
+
 ## The secret staff menu
-- **From the cabinet, no keyboard needed:** on the start screen (not during a run), hold **PAUSE/Start for 5 seconds**. An on-screen PIN pad opens. Use the stick and A to enter the PIN. The quick menu can change difficulty and volume and reload the game. It logs out by itself if left alone.
+- **From the cabinet, no keyboard needed:** on the start screen (not during a run), hold **PAUSE/Start for 5 seconds**. An on-screen PIN pad opens. Use the stick and A to enter the PIN. The quick menu can change difficulty and volume, clear the high scores and reload the game. It logs out by itself if left alone.
 - On the PC: **Ctrl+Shift+F12**, or open `http://localhost:8080/admin`.
 - From a phone or laptop on the same network: start the server with `node server/server.js --admin-lan` and open `http://<PC-IP>:8080/admin`. Only do this on a private network you control; the PIN is the only lock.
 - Five wrong PINs lock the menu for 5 minutes.

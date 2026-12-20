@@ -23,7 +23,8 @@
           <div class="sel-text">
             <strong id="hero-name"></strong>
             <span id="hero-team"></span>
-            <p>Jump, slide and dash past six tech bosses. Every hit costs coins, and 500 coins unlock the Mystery gift.</p>
+            <span id="hero-perk"></span>
+            <p>Jump, slide and dash past six tech bosses. Every hit costs coins, and 1,000 coins unlock the Mystery gift.</p>
             <div class="go-row">
               <button id="start" type="button">Start run</button>
               <label>Difficulty
@@ -31,6 +32,12 @@
                   <option value="easy">Easy</option>
                   <option value="normal" selected>Normal</option>
                   <option value="hard">Hard</option>
+                </select>
+              </label>
+              <label>Players
+                <select id="players">
+                  <option value="1" selected>1</option>
+                  <option value="2">2</option>
                 </select>
               </label>
               <button id="watch-demo" type="button">Watch demo</button>

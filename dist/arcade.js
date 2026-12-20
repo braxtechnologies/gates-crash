@@ -199,6 +199,7 @@ const Arcade = (() => {
       el('button', `Difficulty: ${s.game.defaultDifficulty.toUpperCase()} (press to change)`, () => { s.game.defaultDifficulty = order[(order.indexOf(s.game.defaultDifficulty) + 1) % 3]; s.game.lockDifficulty = true; save('Difficulty saved'); }),
       el('button', `Music volume: ${s.game.music} (press to change)`, () => { s.game.music = (s.game.music + 25) > 100 ? 0 : s.game.music + 25; save('Music volume saved'); }),
       el('button', `Effects volume: ${s.game.effects} (press to change)`, () => { s.game.effects = (s.game.effects + 25) > 100 ? 0 : s.game.effects + 25; save('Effects volume saved'); }),
+      el('button', 'Clear high scores', () => { Run.clearScores?.(); showPanel('High scores cleared'); }),
       el('button', 'Reload the game', async () => { try { await api('/api/admin/reload', {}); } catch {} location.reload(); })
     );
     const out = el('button', 'LOG OUT AND CLOSE', async () => { try { await api('/api/admin/logout', {}); } catch {} closeStaff(); });

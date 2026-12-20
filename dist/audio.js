@@ -19,6 +19,8 @@ const ArcadeAudio = (() => {
   const buffers = {}, pending = {}, retryAt = {}, lastEffect = {};
   const root = new URL('assets/audio/', document.currentScript.src);
   let context, musicBus, effectBus, duckBus, voiceBus;
+  let musicFilter, level = 3;                 // 0 muffled to 3 full: the run opens the music up as the coin streak grows
+  const CUTOFF = [1700, 3800, 9000, 20000];
   let music = .46, effects = .78, playing = false;
   let scoreNode, scoreStart = 0, offset = 0;
   let voices = 0;
@@ -90,7 +92,8 @@ const ArcadeAudio = (() => {
       voiceBus = context.createGain();
       voiceBus.gain.value = 1.5;
       voiceBus.connect(effectBus);
-      duckBus.connect(musicBus);
+      musicFilter = context.createBiquadFilter(); musicFilter.type = 'lowpass'; musicFilter.Q.value = .5; musicFilter.frequency.value = CUTOFF[level];
+      duckBus.connect(musicFilter); musicFilter.connect(musicBus);
       musicBus.connect(master);
       effectBus.connect(master);
       master.connect(context.destination);
@@ -189,6 +192,13 @@ const ArcadeAudio = (() => {
     node.start();
   }
 
+  function intensity(n) {
+    level = Math.max(0, Math.min(3, n | 0));
+    if (!musicFilter) return;
+    musicFilter.frequency.cancelScheduledValues(context.currentTime);
+    musicFilter.frequency.setTargetAtTime(CUTOFF[level], context.currentTime, .15);
+  }
+
   function effect(name) {
     if (!context || !buffers.bank || !effects || document.hidden || context.state !== 'running') return;
     const cue = cues[name];
@@ -239,5 +249,5 @@ const ArcadeAudio = (() => {
     voices++;
     osc.start(now); osc.stop(now + length);
   }
-  return {start, sync, effect, levels, countIn, tone, nextTrack, rewind, voice, loadVoice, sfx, get track() { return scores[track]; }, get title() { return titles[track] || scores[track]; }};
+  return {start, sync, effect, levels, countIn, tone, nextTrack, rewind, voice, loadVoice, sfx, intensity, get track() { return scores[track]; }, get title() { return titles[track] || scores[track]; }};
 })();
