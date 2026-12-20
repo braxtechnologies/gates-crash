@@ -29,7 +29,7 @@ The game needs three buttons: **jump**, **slide** and **dash**. It reads both ke
 - 500 coins unlock the **Mystery gift**. On a cabinet with the prize wheel on, opening the gift is the spin.
 
 ## Attract mode
-When nobody touches the cabinet for 45 seconds on the start screen, a demo run plays with "PRESS ANY BUTTON TO PLAY". Any button returns to the start screen. Change the delay (or set 0 to turn it off) in the staff menu under Game settings.
+When nobody touches the cabinet for 45 seconds on the start screen, the game plays itself like a screen saver: demo run after demo run, each with a random runner, under "DEMO · PRESS ANY BUTTON TO PLAY". The **Watch demo** button on the start screen starts it at once. Any button returns to the start screen. Change the delay (or set 0 to turn it off) in the staff menu under Game settings.
 
 ## The prize wheel
 - A player who **collects 500 coins** in a run at or above the minimum difficulty, then opens the Mystery gift on the result screen, gets one spin.

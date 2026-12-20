@@ -54,6 +54,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .go-row{display:flex;align-items:center;gap:2.4cqw;margin-top:.8cqw;flex-wrap:wrap}
 #start{background:var(--gold);color:#17050d;border:0;border-bottom:.6cqw solid #0005;font-size:clamp(24px,3.8cqw,52px);padding:.6cqw 3cqw;min-height:44px}
 #start:active{transform:translateY(3px)}
+#watch-demo{background:none;border:.25cqw solid var(--cream);color:var(--cream);font-size:clamp(16px,2.2cqw,30px);padding:.4cqw 1.6cqw;min-height:44px}
 .go-row label{display:flex;align-items:center;gap:1cqw;font-size:clamp(12px,1.6cqw,21px)}
 .go-row label:has(select:disabled){display:none}
 .go-row select{font:inherit;background:#1a0a14;color:var(--cream);border:2px solid var(--cream);padding:.3cqw .8cqw;min-height:34px}

@@ -53,27 +53,30 @@ const Arcade = (() => {
     }
     return false;
   }
-  // ---------- attract mode: the bot plays a demo run while nobody does ----------
-  let attract = false;
+  // ---------- attract mode: the bot plays demo runs, like a screen saver, while nobody does ----------
+  // It starts by itself after a while on the start screen, or at once from the Watch demo button.
+  let attract = false, attractSince = 0;
+  const settled = () => Date.now() - attractSince > 700;   // the press that started the demo must not also end it
   const attractLabel = document.createElement('div');
   attractLabel.id = 'attract-label'; attractLabel.hidden = true;
-  attractLabel.textContent = 'PRESS ANY BUTTON TO PLAY';
+  attractLabel.textContent = 'DEMO · PRESS ANY BUTTON TO PLAY';
   document.body.append(attractLabel);
   function startAttract() {
     if (Run.state() !== 'select' || wheelOpen || staffOpen) return;
-    attract = true; attractLabel.hidden = false; Run.attract(true);
+    attract = true; attractSince = Date.now(); attractLabel.hidden = false; Run.attract(true);
   }
   // Any input brings back the start screen, with the player's last runner still picked.
   function stopAttract() {
     if (!attract) return;
     attract = false; attractLabel.hidden = true; Run.attract(false); touched();
   }
-  function attractInput(e) { if (attract) { e.preventDefault?.(); e.stopImmediatePropagation?.(); stopAttract(); } }
+  function attractInput(e) { if (attract) { e.preventDefault?.(); e.stopImmediatePropagation?.(); if (!e.repeat && settled()) stopAttract(); } }
+  document.querySelector('#watch-demo')?.addEventListener('click', () => { touched(); startAttract(); });
   addEventListener('keydown', attractInput, true);
   addEventListener('pointerdown', attractInput, true);
 
   function idleTick() {
-    if (padActive()) { if (attract) return stopAttract(); touched(); }
+    if (padActive()) { if (attract) { if (settled()) stopAttract(); return; } touched(); }
     if (attract) return;
     if (staffOpen) {
       // Staff walked away: log out and close after the idle limit (at least 60 s).
@@ -232,7 +235,7 @@ const Arcade = (() => {
   }, true);
   let padWas = false;
   function wheelPad() {
-    if (attract && padActive()) { stopAttract(); padWas = true; return; }
+    if (attract && padActive()) { if (settled()) stopAttract(); padWas = true; return; }
     if (!wheelOpen) { padWas = false; return; }
     const pressed = [...(navigator.getGamepads?.() || [])].some(p => p && [0, 2, 9].some(i => p.buttons[i]?.pressed));
     if (pressed && !padWas && !actionButton.disabled && !actionButton.hidden) actionButton.click();
