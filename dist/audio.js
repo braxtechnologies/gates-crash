@@ -10,11 +10,11 @@ const ArcadeAudio = (() => {
     ledge: [3.333946, .15], ko: [3.515941, .91], win: [4.457937, 1.26],
     lose: [5.749932, 1.12], draw: [6.901927, .96]
   };
-  // Run music: one track per run, in rotation. Only the current track is kept decoded (a three-minute song is about 70 MB in memory).
-  const scores = ['corridor-sprint.mp3', 'go.mp3', 'tiny-heroes.mp3', 'smash-jump.mp3'];
-  const titles = ['Corridor Sprint', 'Go', 'Tiny Heroes', 'Smash! Jump!'];   // shown beside the Next song button, in the same order
-  let track = 0;
-  try { track = (parseInt(localStorage.getItem('gates-track'), 10) || 0) % scores.length; } catch {}
+  // Run music: each run gets a song picked at random, never the one just played.
+  // Only the current track is kept decoded (a three-minute song is about 70 MB in memory).
+  const scores = ['corridor-sprint.mp3', 'go.mp3', 'tiny-heroes.mp3', 'smash-jump.mp3', 'pick-your-runner.mp3', 'test-lab-dash.mp3', 'final-bosses.mp3', 'champion-run.mp3'];
+  const titles = ['Corridor Sprint', 'Go', 'Tiny Heroes', 'Smash! Jump!', 'Pick Your Runner', 'Test Lab Dash', 'Final Bosses', 'Champion Run'];   // shown beside the Next song button, in the same order
+  let track = Math.floor(Math.random() * scores.length);
   const assets = {score: scores[track], bank: 'arcade-cues.wav'};
   const buffers = {}, pending = {}, retryAt = {}, lastEffect = {};
   const root = new URL('assets/audio/', document.currentScript.src);
@@ -112,11 +112,10 @@ const ArcadeAudio = (() => {
     reconcileScore();
   }
 
-  // Moves on to the next track from its start. The game calls it when a run ends, so the track is loaded before the next run,
-  // and the Next song button calls it at any time: during a run the new track starts as soon as it has loaded.
-  function nextTrack() {
-    track = (track + 1) % scores.length;
-    try { localStorage.setItem('gates-track', track); } catch {}
+  // Moves on to another track from its start. The game calls it with `random` when a run ends, so the next run's song is loaded
+  // before it starts; the Next song button steps through the list in order, and during a run the new track starts once loaded.
+  function nextTrack(random) {
+    track = (track + (random ? 1 + Math.floor(Math.random() * (scores.length - 1)) : 1)) % scores.length;
     if (scoreNode) { scoreNode.stop(); scoreNode.disconnect(); scoreNode = null; }
     assets.score = scores[track];
     delete buffers.score; delete pending.score; retryAt.score = 0; offset = 0;
