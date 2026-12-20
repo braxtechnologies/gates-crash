@@ -8,11 +8,7 @@
 </head>
 <body data-screen="select">
 <main id="cab"><div id="in">
-  <div id="bar">
-    <h1>Brax Run <small>Three minutes, six tech bosses, up to 1,000 Brax Coins. Reach 500 to unlock the Mystery gift.</small></h1>
-    <a class="brand-home" href="https://braxtech.net/products/brax3" target="_blank" rel="noopener" aria-label="BraX3 at Braxtech"><img src="assets/brax/wordmark.svg" alt="Brax"></a>
-    <button id="pz" type="button" disabled>Pause</button>
-  </div>
+  <h1 class="sr">Brax Run</h1>
   <div id="scr">
     <canvas id="game" width="1920" height="1080" tabindex="-1" role="img" aria-label="A runner sprints through a neon corridor, collecting Brax Coins and dodging what six tech bosses throw at him">Playable side-scrolling runner</canvas>
 
@@ -20,7 +16,6 @@
       <div class="sel-box">
         <header>
           <h2 id="select-title">Choose your runner</h2>
-          <p id="menu-hint">Stick or arrows to choose · A, J or Enter to select · Start to run</p>
         </header>
         <div id="heroes" role="group" aria-label="Runners"></div>
         <div class="sel-info">
@@ -54,32 +49,7 @@
       <button id="quit" type="button">Change runner</button>
     </div>
   </div>
-  <div id="deck">
-    <button id="bj" type="button">Jump<span>Space or ↑, twice for double</span></button>
-    <button id="bs" type="button">Slide<span>↓</span></button>
-    <button id="bd" type="button">Dash<span>→</span></button>
-  </div>
-  <div id="mix">
-    <label>Music <input id="music-level" type="range" min="0" max="100" value="46"></label>
-    <label>Effects <input id="effects-level" type="range" min="0" max="100" value="78"></label>
-    <button id="next-song" type="button" title="Next song (N)">Next song</button>
-    <span id="now-playing">Song: <span class="song-name"></span></span>
-    <button id="cabinet-fullscreen" type="button">Full screen</button>
-    <span class="pad-help">Controller: A jump · B slide · X dash · Start pause</span>
-  </div>
 </div></main>
-
-<section class="band" id="how">
-  <h2>Three moves, one power-up and six showdowns</h2>
-  <ul>
-    <li><h3>Jump</h3><p>Clears anything on the floor, a boss's shockwave included. Press again in the air to cross the wide gaps.</p></li>
-    <li><h3>Slide</h3><p>Ducks under whatever flies at head height, even a boss charging through on his platform.</p></li>
-    <li><h3>Dash</h3><p>Smashes straight through a tower, with a short recharge.</p></li>
-    <li><h3>Ghost mode</h3><p>Grab a BraX3 and nothing can knock coins out of you for five seconds, except a fall.</p></li>
-    <li><h3>Showdown</h3><p>At the end of his stretch each boss hurls things at you. Dash as the ring turns gold to bat one back. Three hits knock him out for 15 bonus coins; jump to dodge.</p></li>
-  </ul>
-  <p class="note">There are no lives. A hit or a fall costs coins and slows you for a moment, then you keep running until the clock stops.</p>
-</section>
 
 <script src="audio.js"></script>
 <script src="roster.js"></script>

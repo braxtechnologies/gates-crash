@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Brax Run arcade server (the cabinet that used to run Gates Crash). Zero dependencies: needs only Node.js 18+.
-// Serves the game from ../dist, runs the prize wheel, and hosts the PIN-protected admin menu.
+// Serves the game from ../dist and hosts the PIN-protected admin menu.
 // Usage: node server/server.js [--port 8080] [--admin-lan]
 
 const http = require('http');
@@ -17,7 +17,6 @@ const DATA = path.join(ROOT, 'data');
 const BACKUPS = path.join(DATA, 'backups');
 const SETTINGS_FILE = path.join(DATA, 'settings.json');
 const ADMIN_FILE = path.join(DATA, 'admin.json');
-const TICKETS_FILE = path.join(DATA, 'tickets.json');
 const ADMIN_HTML = path.join(__dirname, 'admin.html');
 
 const args = process.argv.slice(2);
@@ -31,21 +30,8 @@ fs.mkdirSync(BACKUPS, { recursive: true });
 const DEFAULT_SETTINGS = {
   version: 1,
   message: '',
-  game: { defaultDifficulty: 'normal', lockDifficulty: false, music: 46, effects: 78, hideBrandLink: true },
-  kiosk: { idleResetSeconds: 90, attractSeconds: 45 },
-  wheel: {
-    enabled: true,
-    minDifficulty: 'normal',
-    ticketMinutes: 3,
-    prizes: [
-      { id: 'off10', label: '10% discount', weight: 450, stock: null, color: '#8fd3ff' },
-      { id: 'gc30', label: '$30 gift card', weight: 250, stock: null, color: '#b5ff9e' },
-      { id: 'off25', label: '25% discount', weight: 150, stock: null, color: '#ffe479' },
-      { id: 'gc50', label: '$50 gift card', weight: 90, stock: null, color: '#ffb36b' },
-      { id: 'gc100', label: '$100 gift card', weight: 40, stock: null, color: '#ff8f8f' },
-      { id: 'off50', label: '50% discount', weight: 20, stock: null, color: '#d8c9ff' }
-    ]
-  }
+  game: { defaultDifficulty: 'normal', lockDifficulty: false, music: 46, effects: 78 },
+  kiosk: { idleResetSeconds: 90, attractSeconds: 45 }
 };
 
 function readJson(file, fallback) {
@@ -59,68 +45,25 @@ function writeJson(file, value) {
 
 let settings = readJson(SETTINGS_FILE, null);
 if (!settings) { settings = structuredClone(DEFAULT_SETTINGS); writeJson(SETTINGS_FILE, settings); }
-let tickets = readJson(TICKETS_FILE, []);
+// Older settings files carry the prize wheel and the header's brand link, both gone.
+delete settings.wheel; if (settings.game) delete settings.game.hideBrandLink;
 let admin = readJson(ADMIN_FILE, null); // {salt, hash}
 
-const DIFFICULTY_RANK = { easy: 0, normal: 1, hard: 2 };
+const DIFFICULTIES = ['easy', 'normal', 'hard'];
 
 function cleanSettings(input) {
   const s = structuredClone(DEFAULT_SETTINGS);
   const clampInt = (v, lo, hi, d) => Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d;
-  const diff = v => (v in DIFFICULTY_RANK ? v : 'normal');
+  const diff = v => (DIFFICULTIES.includes(v) ? v : 'normal');
   s.version = settings.version;
   s.message = String(input.message ?? '').slice(0, 140);
   const g = input.game || {};
   s.game = {
     defaultDifficulty: diff(g.defaultDifficulty), lockDifficulty: !!g.lockDifficulty,
-    music: clampInt(g.music, 0, 100, 46), effects: clampInt(g.effects, 0, 100, 78),
-    hideBrandLink: !!g.hideBrandLink
+    music: clampInt(g.music, 0, 100, 46), effects: clampInt(g.effects, 0, 100, 78)
   };
   s.kiosk = { idleResetSeconds: clampInt(input.kiosk?.idleResetSeconds, 0, 3600, 90), attractSeconds: clampInt(input.kiosk?.attractSeconds, 0, 3600, 45) };
-  const w = input.wheel || {};
-  const seen = new Set();
-  const prizes = (Array.isArray(w.prizes) ? w.prizes : []).slice(0, 16).map((p, i) => {
-    let id = String(p.id || '').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'prize' + (i + 1);
-    while (seen.has(id)) id += 'x';
-    seen.add(id);
-    const stock = p.stock === null || p.stock === '' || p.stock === undefined ? null : clampInt(p.stock, 0, 1e6, 0);
-    return {
-      id, label: String(p.label || 'Prize').slice(0, 40), weight: clampInt(p.weight, 0, 10000, 1), stock,
-      color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#ffe479', noPrize: !!p.noPrize
-    };
-  });
-  s.wheel = { enabled: !!w.enabled, minDifficulty: diff(w.minDifficulty), ticketMinutes: clampInt(w.ticketMinutes, 1, 60, 3), prizes };
   return s;
-}
-
-function availablePrizes() {
-  return settings.wheel.prizes.filter(p => p.weight > 0 && (p.stock === null || p.stock > 0));
-}
-
-function publicSettings() {
-  return { ...settings, wheel: { ...settings.wheel, prizes: availablePrizes().map(({ id, label, color, noPrize }) => ({ id, label, color, noPrize })) } };
-}
-
-// ---------- prize wheel ----------
-// A win is registered first and gives a one-time token. The spin result is chosen here, never in the browser.
-const winTokens = new Map(); // token -> {created, difficulty}
-function pruneTokens() { const now = Date.now(); for (const [t, v] of winTokens) if (now - v.created > 5 * 60e3) winTokens.delete(t); }
-
-function drawPrize() {
-  const pool = availablePrizes();
-  const total = pool.reduce((sum, p) => sum + p.weight, 0);
-  if (!total) return null;
-  let roll = crypto.randomInt(total);
-  for (const p of pool) { if (roll < p.weight) return p; roll -= p.weight; }
-  return pool[pool.length - 1];
-}
-
-function newClaimCode() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code;
-  do { code = Array.from({ length: 6 }, () => alphabet[crypto.randomInt(alphabet.length)]).join(''); }
-  while (tickets.some(t => t.code === code));
-  return code;
 }
 
 // ---------- admin auth ----------
@@ -248,33 +191,7 @@ async function handle(req, res) {
   const p = url.pathname;
   const m = req.method;
 
-  if (p === '/api/settings' && m === 'GET') return send(res, 200, publicSettings());
-
-  if (p === '/api/win' && m === 'POST') {
-    const body = await readJsonBody(req);
-    pruneTokens();
-    const w = settings.wheel;
-    const ok = w.enabled && (DIFFICULTY_RANK[body.difficulty] ?? 0) >= DIFFICULTY_RANK[w.minDifficulty] && availablePrizes().length > 0;
-    if (!ok) return send(res, 200, { eligible: false });
-    const token = crypto.randomBytes(16).toString('hex');
-    winTokens.set(token, { created: Date.now(), difficulty: body.difficulty });
-    return send(res, 200, { eligible: true, token, prizes: publicSettings().wheel.prizes });
-  }
-
-  if (p === '/api/spin' && m === 'POST') {
-    const body = await readJsonBody(req);
-    pruneTokens();
-    const win = winTokens.get(body.token);
-    if (!win) return send(res, 403, { error: 'This win has already been used.' });
-    winTokens.delete(body.token);
-    const prize = drawPrize();
-    if (!prize) return send(res, 200, { prize: null });
-    if (prize.stock !== null) prize.stock--;
-    writeJson(SETTINGS_FILE, settings);
-    const ticket = { code: prize.noPrize ? null : newClaimCode(), prizeId: prize.id, label: prize.label, noPrize: !!prize.noPrize, time: new Date().toISOString(), difficulty: win.difficulty, fighter: String(body.fighter || '').slice(0, 20), redeemed: false };
-    tickets.push(ticket); writeJson(TICKETS_FILE, tickets);
-    return send(res, 200, { prize: { id: prize.id, label: prize.label, noPrize: !!prize.noPrize }, code: ticket.code, time: ticket.time });
-  }
+  if (p === '/api/settings' && m === 'GET') return send(res, 200, settings);
 
   // ----- admin (secret menu) -----
   if (p === '/admin' || p.startsWith('/api/admin/')) {
@@ -318,20 +235,6 @@ async function handle(req, res) {
       return send(res, 200, settings);
     }
     if (p === '/api/admin/reload' && m === 'POST') { bumpVersion(); return send(res, 200, { version: settings.version }); }
-    if (p === '/api/admin/tickets' && m === 'GET') return send(res, 200, tickets.slice(-500).reverse());
-    if (p === '/api/admin/redeem' && m === 'POST') {
-      const { code, redeemed } = await readJsonBody(req);
-      const t = tickets.find(t => t.code && t.code === String(code || '').toUpperCase().trim());
-      if (!t) return send(res, 404, { error: 'No ticket with that code.' });
-      t.redeemed = redeemed !== false; t.redeemedAt = t.redeemed ? new Date().toISOString() : undefined;
-      writeJson(TICKETS_FILE, tickets);
-      return send(res, 200, t);
-    }
-    if (p === '/api/admin/tickets.csv' && m === 'GET') {
-      const rows = [['code', 'prize', 'time', 'difficulty', 'fighter', 'redeemed', 'redeemedAt']].concat(tickets.map(t => [t.code || '', t.label, t.time, t.difficulty, t.fighter, t.redeemed, t.redeemedAt || '']));
-      const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
-      return send(res, 200, csv, 'text/csv', { 'Content-Disposition': 'attachment; filename="gates-crash-tickets.csv"' });
-    }
     if (p === '/api/admin/update-zip' && m === 'POST') {
       try {
         const result = applyZip(await readBody(req, 200e6));

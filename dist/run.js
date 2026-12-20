@@ -10,12 +10,12 @@ const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const NZ = villains.length, ZL = 10500, END = NZ * ZL + 300, RUN = 180, GOAL = 500, ALL = 1000;
 const KO = 15, COURSE = ALL - NZ * KO;         // coins for knocking a boss out; the rest lie on the course
-// Coins dropped per hit. A runner who never touches the controls must not reach the Mystery gift (and a spin of the
-// prize wheel) for nothing: the automated check in the pull request that set these runs exactly that.
+// Coins dropped per hit. A runner who never touches the controls must not reach the Mystery gift for nothing:
+// the automated check in the pull request that set these runs exactly that.
 const LOSS = {easy: 5, normal: 7, hard: 12};       // a throw that lands in a showdown costs half, rounded up
 const SCENE_RATE = 1.5;                         // knock-out scenes play faster than they were drawn
 const Z = villains.map(v => ({...v, lip: v.tint, top: '#6a1a30'}));
-const hooks = {};                               // set by arcade.js: modal(), gift(), end()
+const hooks = {};                               // set by arcade.js: modal(), end()
 
 // ---- level -------------------------------------------------------------
 // Course letters. Hazards: b drop, t toss, r tumble, d drone, W tower, c oncoming car, l low flyer, h high flyer, n nosedive,
@@ -100,7 +100,7 @@ function build() {
 // mode: demo (the bot runs), play, win (the end card). screen: select (start screen on top) or run.
 let P, mode = 'demo', screen = 'select', attract = false, hero = lineup.player, loss = 10;
 let T = 0, pause = false, cam = 0, cy = 0, FX = [], coins = 0, best = 0, shake = 0, seen = -1, card = 0, endT = 0, tm = RUN;
-let gift = 0, gT = 0, opened = 0, prize = '', lost = 0, lossT = 0, flash = 0, lap = 1, SC = null, beaten = [], co = 0;
+let gift = 0, gT = 0, opened = 0, lost = 0, lossT = 0, flash = 0, lap = 1, SC = null, beaten = [], co = 0;
 let B = null;                                   // the boss on his platform: see bossStep
 let kos = 0;                                    // bosses knocked out this run
 try { best = +localStorage.getItem('braxrun-best') || 0; } catch {}
@@ -108,7 +108,7 @@ function reset(m, x = 0) {
   build();
   P = {x, y: GY, vy: 0, on: 1, j: 0, sl: 0, da: 0, cd: 0, inv: 0, hurt: 0, gh: 0, hits: 0, ph: 0, jb: 0, sb: 0};
   mode = m; pause = false; FX = []; coins = 0; seen = -1; endT = 0; tm = RUN * (1 - Math.max(0, x) / END);
-  gift = 0; gT = 0; opened = 0; prize = ''; lossT = 0; flash = 0; lap = 1; SC = null; B = null; beaten = []; kos = 0; co = 0; cam = x - 300;
+  gift = 0; gT = 0; opened = 0; lossT = 0; flash = 0; lap = 1; SC = null; B = null; beaten = []; kos = 0; co = 0; cam = x - 300;
   hero = m == 'demo' && attract ? heroIds[Math.floor(Math.random() * heroIds.length)] : lineup.player;
   loss = LOSS[$('difficulty').value] || 10;
 }
@@ -672,10 +672,10 @@ function endCard() {
   if (gift) {
     const s = opened ? 0 : Math.sin(T * 22) * (T * 1.2 % 1 < .35 ? 3 : 0); giftBox(x + s, opened ? 318 : 302, opened ? 1.5 : 1.6, opened);
     if (opened > .3) star(x, 262, 34 + Math.sin(T * 6) * 3, 5, '#ffc93c', T);
-    Tx(!opened ? 'Mystery gift unlocked' : prize == 'none' ? 'Champion run!' : '', x, 374, 38, '#39d6c4', 'center');
-    Tx(!opened ? 'Press Jump to open it' : prize == 'none' ? 'Press Start to run again' : '', x, 418, 28, '#f9ead0', 'center');
+    Tx(!opened ? 'Mystery gift unlocked' : 'Champion run!', x, 374, 38, '#39d6c4', 'center');
+    Tx(!opened ? 'Open it!' : 'Play again?', x, 418, 28, '#f9ead0', 'center');
   }
-  else { giftBox(x, 296, 1.4, 0, 1); Tx(GOAL - coins + ' more to unlock the Mystery gift', x, 370, 34, '#f9ead0', 'center'); Tx('Best ' + best + '. Press Start to run again', x, 418, 28, '#c9a98f', 'center'); }
+  else { giftBox(x, 296, 1.4, 0, 1); Tx(GOAL - coins + ' more to unlock the Mystery gift', x, 370, 34, '#f9ead0', 'center'); Tx('Best ' + best + '. Play again?', x, 418, 28, '#c9a98f', 'center'); }
 }
 function scene() {
   const z = zi(P.x); cam = P.x - 300 + co; const ty = Math.min(0, (P.y - 300) * .35); cy += (ty - cy) * .08;
@@ -701,11 +701,10 @@ function scene() {
 }
 
 // ---- screens -----------------------------------------------------------
-const pausePanel = $('pause-panel'), pauseButton = $('pz');
+const pausePanel = $('pause-panel');
 function syncUi() {
   document.body.dataset.screen = attract ? 'attract' : screen == 'select' ? 'select' : mode == 'play' ? 'play' : 'over';
   pausePanel.hidden = !(pause && mode == 'play');
-  pauseButton.textContent = pause ? 'Resume' : 'Pause'; pauseButton.disabled = mode != 'play';
 }
 // Back to the start screen: the bot runs behind it as the runner being picked.
 function toSelect() { attract = false; screen = 'select'; reset('demo', 420); ArcadeAudio.sync(false); ArcadeAudio.rewind(); syncUi(); Menu.open(); }
@@ -720,21 +719,16 @@ function toggle() {
   if (mode != 'play') return; pause = !pause; ArcadeAudio.sync(!pause); syncUi();
   if (pause) $('resume').focus({preventScroll: true}); else C.focus({preventScroll: true});
 }
-// Opening the gift asks the cabinet for a spin of the prize wheel; away from a cabinet it is a champion's star.
-function openGift() {
-  if (!gift || opened) return; opened = .01; prize = 'pending'; ArcadeAudio.effect('shield'); ArcadeAudio.tone(400, .6, 'triangle', .1, 1600);
-  const run = P;
-  Promise.resolve(hooks.gift?.()).catch(() => false).then(won => { if (P === run && mode == 'win') prize = won ? 'wheel' : 'none'; });
-}
-// Any button on the end card: open the gift first, then back to the start screen.
-function endAction() { if (endT < 1) return; if (gift && !opened) openGift(); else if (prize != 'pending' && prize != 'wheel') toSelect(); }
+// Any button on the end card: open the gift first, then, once it has had a moment on screen, back to the start screen.
+function openGift() { if (!gift || opened) return; opened = .01; ArcadeAudio.effect('shield'); ArcadeAudio.tone(400, .6, 'triangle', .1, 1600); }
+function endAction() { if (endT < 1) return; if (gift && !opened) openGift(); else if (!opened || opened > .8) toSelect(); }
 function press(n) {
   if (hooks.modal?.() || screen == 'select' || attract) return;
   if (mode == 'play') { if (pause) return; if (SC) duel(n); else A[n](); }
   else if (mode == 'win') endAction();
 }
 
-// Every run gets a song picked at random; the Next song button, or N, skips to the next one at any time.
+// Every run gets a song picked at random; Next song in the pause menu, or N, skips to the next one.
 const showSong = () => { for (const el of document.querySelectorAll('.song-name')) el.textContent = ArcadeAudio.title; };
 function nextSong() { ArcadeAudio.start(); ArcadeAudio.nextTrack(); showSong(); }
 
@@ -753,18 +747,13 @@ addEventListener('keydown', e => {
   if (k) { e.preventDefault(); if (!e.repeat) press(k); }
 });
 addEventListener('keyup', e => { if (e.code == 'Space' && mode == 'play') e.preventDefault(); });
-for (const [id, n] of [['bj', 'jump'], ['bs', 'slide'], ['bd', 'dash']]) { $(id).onpointerdown = e => { e.preventDefault(); ArcadeAudio.start(); press(n); }; $(id).onclick = e => { if (!e.detail) press(n); }; }
 C.onpointerdown = () => { ArcadeAudio.start(); press('jump'); };
-pauseButton.onclick = toggle; $('resume').onclick = toggle; $('quit').onclick = toSelect;
-$('next-song').onclick = e => { nextSong(); e.currentTarget.blur(); }; $('pause-song').onclick = nextSong; showSong();
+$('resume').onclick = toggle; $('quit').onclick = toSelect; $('pause-song').onclick = nextSong; showSong();
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode == 'play' && !pause) toggle(); });
-for (const [id, i] of [['music-level', 0], ['effects-level', 1]]) $(id).addEventListener('input', () => ArcadeAudio.levels(...[0, 1].map(k => k == i ? $(id).value / 100 : NaN)));
-ArcadeAudio.levels($('music-level').value / 100, $('effects-level').value / 100);
-const fullScreen = $('cabinet-fullscreen');
-if (!document.fullscreenEnabled) fullScreen.hidden = true;
-fullScreen.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
-document.addEventListener('fullscreenchange', () => { fullScreen.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
-
+// The page is nothing but the game, so it takes the whole screen at the first press a browser will accept.
+let wentFull = false;
+function goFull() { if (wentFull || document.fullscreenElement || !document.fullscreenEnabled) return; wentFull = true; document.documentElement.requestFullscreen().catch(() => {}); }
+addEventListener('keydown', goFull); addEventListener('pointerdown', goFull);
 // Game controller: A jump, B slide, X or Y dash, stick and D-pad too, Start to begin or pause.
 // On the start screen Start begins the run when it is released, so holding it can still open the staff menu.
 let padWas = {}, startDown = 0;
@@ -806,6 +795,6 @@ return {
   playing: () => mode == 'play',
   state: () => attract ? 'attract' : screen == 'select' ? 'select' : mode == 'play' ? 'play' : 'over',
   // Automated checks only: drives the game without a display. Present only when the page is opened with ?test.
-  test: !new URLSearchParams(location.search).has('test') ? undefined : {step, scene, reset, bot, A, press, pad: pollPad, get s() { return {x: P.x, y: P.y, hits: P.hits, lap, coins, n: K.length, mode, tm, gift, opened, prize, hero, zone: zi(P.x), beaten: beaten.filter(Boolean).length, kos, scene: !!SC, phase: SC ? SC.ph : '', END, ZL}; }, O: () => O, K: () => K, G: () => G, U: () => U, J: () => J, SC: () => SC, put(c, t) { coins = c; if (c >= GOAL) gift = 1; if (t != null) tm = t; }, set miss(v) { botMiss = v; }, set loss(v) { loss = v; }}
+  test: !new URLSearchParams(location.search).has('test') ? undefined : {step, scene, reset, bot, A, press, pad: pollPad, get s() { return {x: P.x, y: P.y, hits: P.hits, lap, coins, n: K.length, mode, tm, gift, opened, hero, zone: zi(P.x), beaten: beaten.filter(Boolean).length, kos, scene: !!SC, phase: SC ? SC.ph : '', END, ZL}; }, O: () => O, K: () => K, G: () => G, U: () => U, J: () => J, SC: () => SC, put(c, t) { coins = c; if (c >= GOAL) gift = 1; if (t != null) tm = t; }, set miss(v) { botMiss = v; }, set loss(v) { loss = v; }}
 };
 })();
