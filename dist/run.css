@@ -31,6 +31,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 #preview{width:22cqw;height:auto;background:#0d0a16;border:.35cqw solid #17050d;image-rendering:pixelated}
 .sel-text{display:grid;gap:.5cqw;justify-items:start}
 #hero-name{font-size:clamp(24px,4.6cqw,62px);color:var(--gold)}
+#hero-perk{font-size:clamp(12px,1.7cqw,22px);color:var(--teal)}
 #hero-team{font-size:clamp(12px,1.6cqw,21px);color:#d9c3b4;text-transform:uppercase;letter-spacing:.08em}
 .sel-text p{font-size:clamp(12px,1.7cqw,22px);max-width:56ch}
 .go-row{display:flex;align-items:center;gap:2.4cqw;margin-top:.8cqw;flex-wrap:wrap}

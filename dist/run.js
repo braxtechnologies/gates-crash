@@ -1,6 +1,6 @@
 'use strict';
 
-// Brax Run: three minutes, six tech bosses, up to 1,000 Brax Coins.
+// Brax Run: three minutes, six tech bosses, 1,000 Brax Coins on the course and bonuses on top.
 // The world is 960 x 540 units drawn at 2x. Logic steps at 120 Hz. Sheets and poses are in sprites.js,
 // the cast and each boss's course in roster.js, the start screen in menu.js, the cabinet layer in arcade.js.
 const Run = (() => {
@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id), C = $('game'), g = C.getContext('2d
 const W = 960, H = 540, GY = 430, TAU = Math.PI * 2, N = '#ff4d6a';
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const NZ = villains.length, ZL = 10500, END = NZ * ZL + 300, RUN = 180, GOAL = 500, ALL = 1000;
+const NZ = villains.length, ZL = 10500, END = NZ * ZL + 300, RUN = 180, GOAL = 1000, ALL = 1000;   // GOAL unlocks the Mystery gift
 const KO = 15, COURSE = ALL - NZ * KO;         // coins for knocking a boss out; the rest lie on the course
 // Coins dropped per hit. A runner who never touches the controls must not reach the Mystery gift for nothing:
 // the automated check in the pull request that set these runs exactly that.
@@ -32,12 +32,13 @@ function build() {
   G = []; O = []; K = []; U = []; D = []; J = []; DY = [];
   // The last stretch of every zone stays clear for the knock-out scene.
   const must = [], fill = [], pits = [], busy = Z.map((_, z) => [(z + 1) * ZL - 900, (z + 1) * ZL - 120]);
+  const apex = [], stairs = [];                  // spots over a hazard that has to be jumped; the stairs of shelves
   const c = (x, y) => must.push({x, y});
   const arc = (x, y, w, r, n) => { for (let i = 0; i < n; i++) c(x - w / 2 + i * w / (n - 1), y - Math.sin(i / (n - 1) * Math.PI) * r); };
   const top = (n, a, b, y, y2) => {
     const s = {a, b, y, y2, d: n}; G.push(s); D.push(s);
     const k = Math.floor((b - a) / 38);
-    for (let i = 0; i < k; i++) { const X = a + (b - a) * (i + .5) / k; c(X, sy(s, X) - (y2 > y ? 24 : 44)); }
+    for (let i = 0; i < k; i++) { const X = a + (b - a) * (i + .5) / k; must.push({x: X, y: sy(s, X) - (y2 > y ? 24 : 44), pas: 1}); }   // the runner rides these with no input
   };
   for (let z = 0; z < NZ; z++) {
     const act = Z[z].course, lim = (z + 1) * ZL - 900;
@@ -46,7 +47,7 @@ function build() {
       const q = act[i++ % act.length], sp = base(x), gap = sp * (1.36 - .2 * (x / END));
       if (x + (/[HS]/.test(q) ? 1000 : q == 'w' ? 600 : 300) > lim) break;
       if (TY[q]) {
-        const t = TY[q]; O.push({t, x, z, s: O.length}); busy.push([x - 125, x + 125]);
+        const t = TY[q]; O.push({t, x, z, s: O.length}); busy.push([x - 125, x + 125]); if (!/wall|drone|high|ram|car/.test(t)) apex.push({x: x + 8, z});
         if (t == 'wall') for (let j = 0; j < 5; j++) c(x + 46 + j * 30, GY - 50);
         else if (/drone|high|ram/.test(t)) for (let j = 0; j < 6; j++) c(x - 75 + j * 30, GY - 22);
         else if (t == 'car') arc(x + 8, GY - 98, 250, 52, 8);
@@ -61,10 +62,11 @@ function build() {
       else if (q == 's') { for (let r = 0; r < 2; r++) arc(x + 110, GY - 205 - r * 32, 150, 20, 6); x += 300 + sp * .5; }
       else if (q == 'B') {                           // bounce pad: the coins follow the flight it gives
         J.push({x}); busy.push([x - 60, x + 460]);
-        for (let j = 0; j < 9; j++) { const t = .12 + j * .1; c(x + sp * t, GY - (1060 * t - 1050 * t * t) - 46); }
+        for (let j = 0; j < 9; j++) { const t = .12 + j * .1; must.push({x: x + sp * t, y: GY - (1060 * t - 1050 * t * t) - 46, pas: 1}); }   // the pad throws him with no input
         x += 460 + sp * .9;
       }
       else if (q == 'A') {                           // three shelves, each a jump higher, with a BraX3 on the top one
+        stairs.push({x, z});
         for (let i = 0; i < 3; i++) { const a = x + i * 215, y = GY - 104 - i * 84; G.push({a, b: a + 190, y, p: 1, k: 'stair'}); for (let j = 0; j < 5; j++) c(a + 31 + j * 32, y - 40); }
         U.push({x: x + 525, y: GY - 322, k: 'g'}); busy.push([x - 30, x + 650]); x += 650 + sp;
       }
@@ -80,6 +82,12 @@ function build() {
       else { U.push({x, y: GY - 60, k: q}); x += 170; }
     }
   }
+  // a power-up over one jump in every stretch, a spin token in every other one, the B-R-A-X letters on top of the first four stairs
+  for (let z = 0; z < NZ; z++) {
+    const spots = apex.filter(a => a.z == z).sort(() => Math.random() - .5), put = k => { const a = spots.pop(); if (a) U.push({x: a.x, y: GY - 150, k}); };
+    put('mxk'[Math.floor(Math.random() * 3)]); if (z & 1) put('t');
+  }
+  Z.map((_, z) => stairs.find(s => s.z == z)).filter(Boolean).slice(0, 4).forEach((s, l) => U.push({x: s.x + 470, y: GY - 342, k: 'L', l}));
   let x = -900;
   for (const [a, b, kind] of pits) {
     G.push({a: x, b: a, y: GY}); x = b;
@@ -94,6 +102,12 @@ function build() {
   for (let i = 0; i < need && i < m; i++) K.push(fill[Math.floor(i * m / Math.min(need, m))]);
   for (let i = 0; K.length + must.length < COURSE; i++) K.push({x: fill[i % m].x, y: fill[i % m].y - 32 * (1 + Math.floor(i / m))});
   K = K.concat(must.slice(0, COURSE));
+  // five special coins per stretch: the highest ones, spread out, on routes the runner has to choose (not ramps or pads)
+  for (let z = 0; z < NZ; z++) {
+    const pick = [];
+    for (const k of K.filter(k => zi(k.x) == z && !k.pas && GY - k.y >= 120).sort((a, b) => a.y - b.y)) { if (pick.length >= 5) break; if (pick.every(p => Math.abs(p.x - k.x) > 450)) pick.push(k); }
+    for (const k of pick) k.sp = 1;
+  }
 }
 
 // ---- state -------------------------------------------------------------
@@ -111,6 +125,7 @@ function reset(m, x = 0) {
   gift = 0; gT = 0; opened = 0; lossT = 0; flash = 0; lap = 1; SC = null; B = null; beaten = []; kos = 0; co = 0; cam = x - 300;
   hero = m == 'demo' && attract ? heroIds[Math.floor(Math.random() * heroIds.length)] : lineup.player;
   loss = LOSS[$('difficulty').value] || 10;
+  initExtras(m);
 }
 // Sound only during a real run: the demo behind the start screen stays quiet.
 const cue = n => { if (mode == 'play') ArcadeAudio.effect(n); };
@@ -119,11 +134,15 @@ const sfx = n => { if (mode == 'play') ArcadeAudio.sfx(n); };
 const A = {
   jump() {
     if (P.on || P.ct > 0 || P.cl) { P.vy = -760; P.on = 0; P.ct = 0; P.j = 1; P.sl = 0; cue('jump'); beep(260, .14, 'square', .025, 520); puff(6); }
-    else if (P.j < 2) { P.vy = -650; P.j = 2; P.da = 0; cue('jump'); beep(380, .14, 'square', .03, 760); puff(8); }
+    else if (P.j < 2) { P.vy = hero == 'richard' ? -790 : -650; P.j = 2; P.da = 0; cue('jump'); beep(380, .14, 'square', .03, 760); puff(8); }
     else P.jb = .12;
   },
   slide() { if (P.on) { P.sl = .62; P.da = 0; cue('dodge'); beep(170, .2, 'sawtooth', .02, 80); } else { P.vy = Math.max(P.vy, 620); P.sb = .3; } },
-  dash() { if (P.cd <= 0) { P.da = .3; P.cd = .75; P.sl = 0; P.vy = 0; cue('swing'); beep(700, .2, 'sawtooth', .03, 140); } }
+  dash() {
+    if (P.cd > 0) return;
+    if (X.meter >= METER) { X.meter = 0; X.sup = 1.4; X.supT = 0; P.da = 1.4; P.cd = .75; P.sl = 0; P.vy = 0; shake = .3; flash = .12; cue('blast'); beep(200, .5, 'sawtooth', .05, 1200); pop('SUPER DASH', P.x + 40, P.y - 150, '#7dfff0'); return; }
+    P.da = .3; P.cd = hero == 'dominic' ? .38 : .75; P.sl = 0; P.vy = 0; cue('swing'); beep(700, .2, 'sawtooth', .03, 140);
+  }
 };
 const puff = n => { for (let i = 0; i < n; i++) FX.push({x: P.x - 8 + Math.random() * 16, y: P.y - 2, vx: -90 * Math.random() - 20, vy: -70 * Math.random(), l: .45, m: .45, c: Z[zi(P.x)].lip, s: 4}); };
 const burst = (x, y, c, n, v = 260, s = 5) => { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, q = Math.random() * v; FX.push({x, y, vx: Math.cos(a) * q + 90, vy: Math.sin(a) * q - 90, l: .7, m: .7, c, s, g: 700}); } };
@@ -146,16 +165,21 @@ function box(o) {
 }
 function hit(fall, half) {
   if (P.inv > 0 && !fall || P.gh > 0 && !fall || endT) return;
+  if (X.ride && !fall) { X.ride = 0; P.inv = 1.2; shake = .25; cue('break'); burst(P.x, P.y - 10, '#8b93e0', 20, 300, 6); pop('Ride lost', P.x, P.y - 130, '#c9cfff'); return; }
   P.hits++; P.inv = 1.7; P.hurt = .45; P.da = 0; shake = .35; cue(fall ? 'throw' : 'hit'); beep(160, .35, 'sawtooth', .04, 50);
   lost = Math.min(coins, half ? Math.ceil(loss / 2) : loss); lossT = lost ? 1.1 : 0; coins -= lost; burst(P.x, P.y - 60, '#ffc93c', lost + 6);
   if (B) B.laugh = 1.4; if (mode == 'play') ArcadeAudio.voice(hero, 'hurt');
+  if (X.streak >= 10) pop('Streak lost', P.x, P.y - 180, '#ff6f8a');
+  X.streak = 0; X.clean = 0; X.fast = 0; X.zh[zi(P.x)]++;
 }
 const saveBest = () => { if (coins > best) { best = coins; try { localStorage.setItem('braxrun-best', best); } catch {} } };
 // The demo player: reads the next hazard and answers with the right move.
 // botMiss (automated checks only) is the share of hazards it fails to react to.
 let botMiss = 0;
 function bot() {
+  if (BR) { if (BR.cs.some(c => !c.got && c.x > 300 && c.x < 392 && c.y < GY - 70)) bonusJump(); return; }
   if (SC) { const s = SC, h = s.shot; if (s.ph == 'fight' && h && !h.back && (1 - h.u) * h.d <= s.win * .6 && !(botMiss && (h.miss ??= Math.random() < botMiss))) duel('dash'); return; }
+  if (X.chest && !X.chest.got && X.chest.x > P.x && X.chest.x - P.x < 170 && P.cd <= 0 && P.on) { A.dash(); return; }
   if (!P.on) { if (P.vy > 330 && P.j < 2 && !P.cl && !G.some(s => P.x + 40 > s.a && P.x < s.b && sy(s, P.x) >= P.y - 4)) A.jump(); return; }
   for (const o of O) {
     const d = o.x - P.x; if (o.dead || d < -20 || d > 150) continue;
@@ -171,15 +195,27 @@ function bot() {
 }
 function step(dt) {
   T += dt; gT = Math.max(0, gT - dt); lossT = Math.max(0, lossT - dt); flash = Math.max(0, flash - dt);
-  if (mode == 'win') { endT += dt; if (opened) opened += dt; sparks(dt); P.ph += dt; return; }
+  if (mode == 'win') { endT += dt; if (opened) opened += dt; endStep(dt); sparks(dt); P.ph += dt; return; }
+  common(dt);
+  if (BR) { if (mode == 'demo') bot(); bonusStep(dt); return; }
   if (SC) { if (mode == 'demo') bot(); sceneStep(dt); return; }
   // Near the end of his stretch the boss's platform fails and the runner knocks him out. The clock waits.
+  if (lap == 1 && !X.finalDone && (beaten[NZ - 1] || P.x > NZ * ZL - 200) && P.x > END - 700 && P.on && !P.on.d) { finalShowdown(); return; }   // after the sixth boss, before the Lab door comes into view
   const zn = zi(P.x), ze = (zn + 1) * ZL;
   if (lap == 1 && !beaten[zn] && P.x > ze - 760 && P.x < ze - 200 && P.on && !P.on.d) {
     showdown(zn); return;
   }
-  co -= co * dt * 2.4; tm = Math.max(0, tm - dt); if (mode == 'demo') bot(); const bs = base(P.x);
+  co -= co * dt * 2.4; tm = Math.max(0, tm - dt); if (mode == 'demo') bot();
+  const plain = !(X.padAir || P.on && (P.on.k || P.on.p)), bs = base(P.x) * (1 + (plain ? X.fast : 0));   // a clean runner speeds up, except on the special platforms
   for (const k of ['sl', 'da', 'cd', 'inv', 'hurt', 'gh', 'ct', 'jb', 'sb']) P[k] = Math.max(0, (P[k] || 0) - dt);
+  for (const k of ['mag', 'dbl']) X[k] = Math.max(0, X[k] - dt);
+  if (X.ride && (X.rideT -= dt) <= 0) { X.ride = 0; pop('Ride over', P.x, P.y - 140, '#c9cfff'); }
+  if (X.sup > 0) {                                // a super dash runs on until there is floor under it
+    X.supT += dt; X.sup -= dt;
+    if (X.sup <= 0 && X.supT < 2.6 && !X.ride && !G.some(s => !s.p && !s.d && P.x > s.a && P.x < s.b)) X.sup = .05;
+    if (X.sup > 0) P.da = Math.max(P.da, X.sup); else X.supT = 0;
+  }
+  X.clean += dt; X.fast = .1 * clamp((X.clean - 4) / 20);
   shake = Math.max(0, shake - dt); card = Math.max(0, card - dt); terrain(dt);
   const ds = P.on && P.on.y2 > P.on.y; P.sp = ds ? Math.min(560, (P.sp || bs) + 520 * dt) : Math.max(bs, (P.sp || bs) - 420 * dt);
   const up = P.on && P.on.y2 < P.on.y, v = P.da > 0 ? 740 : P.hurt > 0 ? 170 : up ? 290 : P.sp, x0 = P.x, y0 = P.y, was = P.on; P.surf = ds && P.da <= 0;
@@ -195,43 +231,51 @@ function step(dt) {
       if (hs) { P.y = hy; P.vy = 0; P.on = hs; P.j = 0; }
     }
   }
+  if (X.ride && !P.on && !P.cl && P.y >= GY && P.vy >= 0) { P.y = GY; P.vy = 0; P.on = RIDE; P.j = 0; }   // the hover ride never lets him fall
   if (P.surf && Math.random() < .7) FX.push({x: P.x - 20, y: P.y - 4, vx: -120 - Math.random() * 160, vy: -40 - Math.random() * 150, l: .4, m: .4, c: Math.random() < .5 ? '#ffd08a' : N, s: 4, g: 500});
   if (!P.on && P.da > 0 && was) P.on = 0; if (was && !P.on && P.vy >= 0) P.ct = .09;
-  if (!was && P.on && !P.cw) { puff(5); cue('land'); if (P.jb > 0) A.jump(); else if (P.sb > 0) A.slide(); }
-  for (const j of J) if (P.on && !P.on.p && !P.on.d && !j.t && Math.abs(P.x - j.x) < 30) { P.vy = -1060; P.on = 0; P.j = 2; P.sl = P.da = 0; j.t = .3; cue('jump'); beep(300, .3, 'square', .04, 1100); burst(j.x, GY - 10, '#39d6c4', 12, 240, 5); }
+  if (!was && P.on && !P.cw) { X.padAir = 0; puff(5); cue('land'); if (P.jb > 0) A.jump(); else if (P.sb > 0) A.slide(); }
+  for (const j of J) if (P.on && !P.on.p && !P.on.d && !j.t && Math.abs(P.x - j.x) < 30) { P.vy = -1060; P.on = 0; P.j = 2; P.sl = P.da = 0; j.t = .3; X.padAir = 1; P.sp = base(P.x); cue('jump'); beep(300, .3, 'square', .04, 1100); burst(j.x, GY - 10, '#39d6c4', 12, 240, 5); }
   if (P.on && P.sl <= 0 && P.da <= 0 && Math.random() < dt * 9) puff(1); if (P.sl > 0 && Math.random() < .6) puff(1);
   if (P.y > H + 140) { const s = G.find(s => !s.p && !s.d && s.a > P.x - 30) || G.at(-1); hit(1); P.x = Math.max(P.x, s.a + 50); P.y = GY - 150; P.vy = 0; P.inv = 2; }
   P.cw = !!P.cl; const h = P.sl > 0 || P.surf ? 44 : 96, bx = P.x - 15, by = P.y - h;
   for (const o of O) {
     if (o.dead) continue; const b = box(o), dust = SKIN[Z[o.z].id].dust;
-    if (!o.ps && o.x < P.x - 60) { o.ps = 1; if (B) B.mad = .9; }      // got past it: the boss fumes
+    if (!o.ps && o.x < P.x - 60) {                                   // got past it: the boss fumes, and a close call pays
+      o.ps = 1; if (B) B.mad = .9;
+      if (!o.dead && (o.near ?? 99) < 22 && P.gh <= 0 && P.inv <= 0 && !(X.sup > 0)) { X.near++; const n = 5 * (X.dbl > 0 ? 2 : 1); gain(n); pop('Close!  +' + n, P.x, P.y - 140, '#7de8ff'); beep(1500, .12, 'triangle', .04, 2200); }
+    }
     if (o.t == 'ram' && !o.hk && o.x - P.x < 430) { o.hk = 1; sfx('ram'); beep(140, .4, 'sawtooth', .025, 460); }
     if (o.t == 'wave' && !o.hk && o.x - P.x < 400) { o.hk = 1; sfx('wave'); beep(90, .3, 'square', .04, 40); shake = Math.max(shake, .12); }
     if (o.t == 'car' && !o.hk && o.x - P.x < 900 && o.x > P.x) { o.hk = 1; beep(392, .16, 'square', .035); setTimeout(() => beep(392, .3, 'square', .035), 210); }
     if (/box|nose/.test(o.t)) { const d = o.x - P.x; o.f = clamp((620 - d) / 230); if (o.f >= 1 && !o.th) { o.th = 1; if (d > 0) shake = .14; } if (o.f < 1) continue; }
+    if (bx < b[0] + b[2] && bx + 30 > b[0]) { const gap = Math.max(b[1] - P.y, by - (b[1] + b[3])); if (gap > -1) o.near = Math.min(o.near ?? 99, gap); }
     if (bx < b[0] + b[2] && bx + 30 > b[0] && by < b[1] + b[3] && P.y > b[1] + 3) {
-      if (P.da > 0 || P.gh > 0 && o.t != 'wall') { if (P.da > 0) { o.dead = 1; burst(ox(o), GY - 70, dust, 30, 420, 9); shake = .2; cue('heavy'); beep(900, .25, 'triangle', .04, 200); if (B) { B.mad = 1.1; if (o.t == 'ram') B.bump = .7; } } }
+      if (P.da > 0 || P.gh > 0 && o.t != 'wall') { if (P.da > 0) { o.dead = 1; X.smash++; burst(ox(o), GY - 70, dust, 30, 420, 9); shake = .2; cue('heavy'); beep(900, .25, 'triangle', .04, 200); if (B) { B.mad = 1.1; if (o.t == 'ram') B.bump = .7; } } }
       else { hit(); o.dead = 1; burst(ox(o), GY - 60, dust, 16); }
     }
   }
-  for (const k of K) if (!k.got && Math.abs(k.x - P.x) < 30 && k.y > by - 16 && k.y < P.y + 14) {
-    k.got = 1; coins++; unlock();
-    burst(k.x, k.y, '#ffe99a', 4, 120, 3); beep(880 + coins % 6 * 70, .07);
+  const mag = X.mag > 0;
+  for (const k of K) {
+    if (k.got) continue;
+    if (k.fly) { k.fly += dt * 3.2; if (k.fly >= 1) takeCoin(k); continue; }
+    if (mag && k.x > P.x - 40 && k.x < P.x + 330 && Math.abs(k.y - P.y + 50) < 320) { k.fly = .001; k.fx = k.x; k.fy = k.y; continue; }
+    if (Math.abs(k.x - P.x) < 30 && k.y > by - 16 && k.y < P.y + 14) takeCoin(k);
   }
-  for (const u of U) if (!u.got && Math.abs(u.x - P.x) < 34 && P.y > u.y - 40 && P.y < u.y + 110) { u.got = 1; P.gh = 5; cue('shield'); beep(300, .5, 'triangle', .07, 1200); }
-  bossStep(dt);
-  const z = zi(P.x); if (z != seen) { seen = z; card = 2.6; }
+  for (const u of U) if (!u.got && Math.abs(u.x - P.x) < 34 && P.y > u.y - 40 && P.y < u.y + 110) { u.got = 1; pickup(u); }
+  bossStep(dt); extrasStep(dt);
+  const z = zi(P.x); if (z != seen) { if (seen >= 0) { if (!X.zh[seen]) X.cleanZones++; if (TWO.on && mode == 'play') swapPlayer(); } seen = z; card = 2.6; }
   if (tm <= 0) {
     if (mode == 'demo') reset('demo', attract ? 0 : 420);
-    else { mode = 'win'; endT = .01; saveBest(); ArcadeAudio.sync(false); ArcadeAudio.nextTrack(true); showSong(); ArcadeAudio.effect(gift ? 'win' : 'draw'); if (gift) { ArcadeAudio.sfx('cheer'); ArcadeAudio.voice(hero, 'win'); } syncUi(); hooks.end?.({coins, gift: !!gift, hero}); }
+    else { mode = 'win'; endT = .01; ArcadeAudio.sync(false); ArcadeAudio.nextTrack(true); ArcadeAudio.intensity?.(3); showSong(); endBegin(); ArcadeAudio.effect(gift ? 'win' : 'draw'); if (gift) { ArcadeAudio.sfx('cheer'); ArcadeAudio.voice(hero, 'win'); } syncUi(); hooks.end?.({coins, gift: !!gift, hero}); }
   }
   // through the Lab door and round again: only missed coins are left, and the bosses are back
-  else if (P.x > END + 120 && P.on) { P.x -= END + 120; lap++; flash = .5; seen = -1; FX = []; beaten = []; for (const o of O) o.dead = o.th = o.f = o.hk = o.ps = 0; for (const s of DY) { s.t = 0; if (s.k == 'crumb') s.y = GY; if (s.k == 'lift') s.y = s.y0; } for (const u of U) u.got = 0; P.y = GY; P.on = G[0]; P.inv = 1; cam = P.x - 300; cue('blast'); beep(300, .5, 'triangle', .07, 900); }
+  else if (P.x > END + 120 && P.on) { P.x -= END + 120; lap++; flash = .5; seen = -1; FX = []; beaten = []; for (const o of O) { o.dead = o.th = o.f = o.hk = o.ps = 0; o.near = 99; } for (const s of DY) { s.t = 0; if (s.k == 'crumb') s.y = GY; if (s.k == 'lift') s.y = s.y0; } for (const u of U) if (!'mxtkL'.includes(u.k)) u.got = 0; P.y = GY; P.on = G[0]; P.inv = 1; cam = P.x - 300; cue('blast'); beep(300, .5, 'triangle', .07, 900); }
   sparks(dt);
 }
 // Reaching the goal unlocks the Mystery gift, whether the coin came off the course or from knocking a boss out.
 function unlock() {
-  if (coins < GOAL || gift) return;
+  if (coins < GOAL || gift || TWO.on) return;
   gift = 1; gT = SC ? 4.8 : 3.2; sfx('gift'); if (mode == 'play') ArcadeAudio.voice(hero, 'gift'); burst(P.x, P.y - 90, '#39d6c4', 40, 420, 6); cue('shield'); beep(520, .7, 'triangle', .08, 1560);
 }
 // Platforms that move: sliders carry the runner, a lift rises once boarded then settles back, bridge slabs fall away after a touch.
@@ -256,15 +300,16 @@ function sparks(dt) { for (const f of FX) { f.l -= dt; f.x += f.vx * dt; f.y += 
 const ez = u => { u = clamp(u); return u * u * (3 - 2 * u); }, SP = 4.9, HITS = 3, SHOTS = 5, BAT = {easy: .27, normal: .22, hard: .17};
 function showdown(z) {
   SC = {ph: 'in', ft: 0, t: 0, x0: P.x, m: P.x + 90, par: [], f: 0, z, dx: B ? B.x - 938 : 0, dy: B ? B.y - 240 : 0,
-    hits: 0, shots: 0, shot: null, cool: .5, swing: 0, cd: 0, bf: BP.idle, bt: 0, oy: 0, ty: 0, win: BAT[$('difficulty').value] || BAT.normal};
+    hits: 0, shots: 0, shot: null, cool: .5, swing: 0, cd: 0, bf: BP.idle, bt: 0, oy: 0, ty: 0, need: HITS, max: SHOTS, thr: 0, hitI: -1, hitT: 0, win: (BAT[$('difficulty').value] || BAT.normal) * (hero == 'phil' ? 1.3 : 1)};
   B = null; P.da = P.sl = P.inv = P.hurt = 0; P.vy = 0; P.y = GY; card = gT = 0;
 }
 // where a throw is, in world units: out along an arc to the runner, or straight back at the boss
 function shotAt(s) {
-  const h = s.shot, bx = s.m + 502, by = 144 + s.oy, px = s.m + 22, py = GY - 58;
+  const h = s.shot, o = s.final ? FIN(h.i) : null, px = s.m + 22, py = GY - 58;
+  const bx = o ? o[0] - 34 : s.m + 502, by = o ? o[1] - 62 : 144 + s.oy, tx = o ? o[0] : s.m + 548, ty = o ? o[1] - 50 : 170 + s.oy;
   if (!h.back) return [bx + (px - bx) * h.u, by + (py - by) * h.u - Math.sin(h.u * Math.PI) * h.arc];
   const fx = bx + (px - bx) * h.from, fy = by + (py - by) * h.from - Math.sin(h.from * Math.PI) * h.arc;
-  return [fx + (s.m + 548 - fx) * h.u, fy + (170 + s.oy - fy) * h.u - Math.sin(h.u * Math.PI) * 30];
+  return [fx + (tx - fx) * h.u, fy + (ty - fy) * h.u - Math.sin(h.u * Math.PI) * 30];
 }
 // a button during the fight: dash swings at the throw, jump hops over it
 function duel(n) {
@@ -273,10 +318,10 @@ function duel(n) {
   if (n != 'dash' || s.cd > 0 || P.hurt > 0) return;
   s.swing = .3; s.cd = .45; cue('swing'); beep(700, .15, 'sawtooth', .03, 140);
   const h = s.shot;
-  if (h && !h.back && (1 - h.u) * h.d <= s.win) { h.back = 1; h.from = h.u; h.u = 0; s.cd = .2; shake = .15; cue('hit'); beep(900, .2, 'triangle', .05, 1500); burst(P.x + 30, GY - 60, '#fff', 10, 300, 5); }
+  if (h && !h.back && (1 - h.u) * h.d <= s.win) { X.bats++; h.back = 1; h.from = h.u; h.u = 0; s.cd = .2; shake = .15; cue('hit'); beep(900, .2, 'triangle', .05, 1500); burst(P.x + 30, GY - 60, '#fff', 10, 300, 5); }
 }
 function sceneStep(dt) {
-  const s = SC, q = Z[s.z], say = k => { if (mode == 'play') ArcadeAudio.voice(q.id, k); };
+  const s = SC, say = k => { if (mode == 'play') ArcadeAudio.voice(Z[s.final ? s.thr : s.z].id, k); };
   P.ph += dt; P.surf = 0; P.cl = 0; P.on = P.on || G[0]; s.ft += dt;
   for (const k of ['inv', 'hurt']) P[k] = Math.max(0, P[k] - dt); shake = Math.max(0, shake - dt);
   if (s.ph == 'in') {                                   // the runner pulls up while the boss swings into place
@@ -284,23 +329,24 @@ function sceneStep(dt) {
     if (s.ft > .6) { s.ph = 'fight'; s.ft = 0; say('taunt'); }
   }
   else if (s.ph == 'fight') fight(dt, s, say);
-  else if (s.ph == 'flee') { P.y = GY; s.f = 18; s.bf = BP.laugh; if (s.ft > 1.6) { beaten[s.z] = 2; SC = null; P.sp = base(P.x); P.inv = .6; } }
-  else knockOut(dt * SCENE_RATE, s, q, say);
+  else if (s.ph == 'flee') { P.y = GY; s.f = 18; s.bf = BP.laugh; if (s.ft > 1.6) { if (!s.final) beaten[s.z] = 2; SC = null; P.sp = base(P.x); P.inv = .6; afterShowdown(s.final ? -1 : s.z); } }
+  else if (s.ph == 'fin') finalOut(dt, s);
+  else knockOut(dt * SCENE_RATE, s, Z[s.z], say);
   sparks(dt);
 }
 function fight(dt, s, say) {
   P.x = s.m; co = 0;
   if (P.y < GY || P.vy < 0) { P.vy += 2100 * dt; P.y += P.vy * dt; if (P.y >= GY) { P.y = GY; P.vy = 0; cue('land'); } }
-  for (const k of ['swing', 'cd', 'bt']) s[k] = Math.max(0, s[k] - dt);
+  for (const k of ['swing', 'cd', 'bt', 'hitT']) s[k] = Math.max(0, s[k] - dt);
   s.oy += (s.ty - s.oy) * Math.min(1, 4 * dt);
   s.f = P.hurt > 0 ? 12 : s.swing > 0 ? (s.swing > .2 ? 16 : 17) : P.y < GY ? (P.vy < 60 ? 8 : 9) : 18;
-  const h = s.shot, bx = s.m + 548;
+  const h = s.shot;
   if (!h) {
     s.cool -= dt;
     if (s.bt <= 0) s.bf = s.cool < .5 ? BP.wind : Math.floor(T / .6) & 1 ? BP.idle2 : BP.idle;
     if (s.cool <= 0) {                                  // throws alternate between flat and lobbed, and speed up as he takes hits
       const lob = s.shots & 1;
-      s.shot = {u: 0, d: (lob ? .95 : .8) - s.hits * .09 + Math.random() * .08, arc: lob ? 125 : 18, r: Math.random() * 6};
+      s.shot = {u: 0, d: (lob ? .95 : .8) - s.hits * (s.final ? .045 : .09) + Math.random() * .08, arc: lob ? 125 : 18, r: Math.random() * 6, i: s.thr};
       s.shots++; s.bf = BP.throw; s.bt = .35; cue('throw'); beep(520, .2, 'sawtooth', .03, 200); say('attack');
     }
     return;
@@ -308,15 +354,18 @@ function fight(dt, s, say) {
   h.u += dt / (h.back ? .3 : h.d); h.r += dt * (h.back ? -22 : 9);
   if (h.u < 1) return;
   s.shot = null; s.cool = .6;
+  const [bx, by] = s.final ? [FIN(h.i)[0], FIN(h.i)[1] - 60] : [s.m + 548, 170 + s.oy];
   if (h.back) {                                         // his own throw comes back and hits him
-    s.hits++; s.bf = BP.startled; s.bt = .6; shake = .3; cue('heavy'); beep(240, .3, 'square', .06, 80); burst(bx, 170 + s.oy, Z[s.z].lip, 22, 360, 6); burst(bx, 170 + s.oy, '#fff', 8, 260, 4);
-    s.ty = [0, -46, 52][s.hits % 3];
-    if (s.hits >= HITS) { s.ph = 'out'; s.t = .3; s.ft = 0; cue('break'); sfx('crash'); beep(220, .4, 'sawtooth', .03, 90); say('panic'); return; }
+    s.hits++; s.bf = BP.startled; s.bt = .6; s.hitI = h.i; s.hitT = .6; shake = .3; cue('heavy'); beep(240, .3, 'square', .06, 80);
+    burst(bx, by, Z[s.final ? h.i : s.z].lip, 22, 360, 6); burst(bx, by, '#fff', 8, 260, 4);
+    s.ty = s.final ? 0 : [0, -46, 52][s.hits % 3];
+    if (s.hits >= s.need) { s.ph = s.final ? 'fin' : 'out'; s.t = .3; s.ft = 0; cue('break'); sfx('crash'); beep(220, .4, 'sawtooth', .03, 90); say('panic'); return; }
     say('angry');
   }
   else if (P.y < GY - 50) beep(700, .1, 'triangle', .02);  // hopped over it
   else { P.inv = 0; hit(0, 1); P.inv = .5; s.bf = BP.laugh; s.bt = 1; say('laugh'); }
-  if (s.shots >= SHOTS) { s.ph = 'flee'; s.ft = 0; s.bf = BP.laugh; say('taunt'); beep(300, .6, 'triangle', .05, 900); }
+  if (s.final) s.thr = Math.floor(Math.random() * 6);
+  if (s.shots >= s.max) { s.ph = 'flee'; s.ft = 0; s.bf = BP.laugh; say('taunt'); beep(300, .6, 'triangle', .05, 900); }
 }
 // the knock-out, on the old cutscene's clock: his platform sputters (.3), he falls (.85), sits dazed (1.25), the runner
 // dashes in (2.3) and punches (2.95), and he flies off
@@ -335,22 +384,16 @@ function knockOut(dt, s, q, say) {
   }
   if (at(3.13)) beep(700, .7, 'triangle', .05, 1800); if (at(4.05)) beep(1900, .15, 'triangle', .05);
   if (t > 3.13) for (const p of s.par) { p.vy += 1500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.w * dt; const g0 = GY - 20 * p.s; if (p.y > g0) { p.y = g0; p.vy *= -.35; p.vx *= .6; p.w *= .4; } }
-  if (t >= SP) { beaten[s.z] = 1; SC = null; P.sp = base(P.x); P.inv = .6; }
+  if (t >= SP) { beaten[s.z] = 1; SC = null; P.sp = base(P.x); P.inv = .6; afterShowdown(s.z); }
 }
 const star = (x, y, r, n, c, a = 0) => { const p = []; for (let i = 0; i < n * 2; i++) { const q = i / n * Math.PI + a, k = i & 1 ? r * .52 : r; p.push([x + Math.cos(q) * k, y + Math.sin(q) * k]); } pol(g, p, c); };
 function sceneArt() {
+  if (SC.final) return finalArt(SC);
   const s = SC, t = s.t, o = s.ph == 'in' ? 1 - ez(s.ft / .5) : 0, X = s.m + 548 - cam + s.dx * o, Y = 240 + s.oy + s.dy * o, hx = s.m + 300 - cam, q = Z[s.z];
   if (s.ph != 'out') {                                 // the duel: he rides his platform; the throw flies between them
     const u = s.ph == 'flee' ? ez(s.ft / 1.5) : 0;
     bossAt(s.z, X + u * 560, Y - u * 280 + Math.sin(T * 1.7) * 5, s.ph == 'in' ? BP.idle : s.bf);
-    if (s.ph == 'fight') {
-      const h = s.shot, px = s.m + 22 - cam, py = GY - 58;
-      if (h && !h.back) {                              // a ring closes on the runner and turns gold when it is time to swing
-        const left = (1 - h.u) * h.d, on = left <= s.win; g.strokeStyle = on ? '#ffc93c' : '#f9ead0'; g.globalAlpha = on ? 1 : .55; g.lineWidth = on ? 5 : 3; g.beginPath(); g.arc(px, py, 26 + left * 150, 0, TAU); g.stroke(); g.globalAlpha = 1;
-        if (on) Tx('Dash!', px, py - 92, 36, '#ffc93c', 'center');
-      }
-      if (h) { const [x, y] = shotAt(s); if (h.back) streak(x - cam + 20, y, '#fff'); junk(s.z, x - cam, y, .95, h.r); }
-    }
+    if (s.ph == 'fight') throwArt(s);
     return;
   }
   // platform: sputters, tips, falls away
@@ -375,6 +418,7 @@ function sceneFront() {
 }
 const zoomOf = () => SC ? 1 + .2 * ez((SC.t - .55) / .5) * (1 - ez((SC.t - 3.7) / .8)) + (SC.t > 2.95 ? .12 * Math.max(0, 1 - (SC.t - 2.95) * 2.2) : 0) : 1;
 function sceneHud() {
+  if (SC.final) return finalHud();
   const s = SC, t = s.t, q = Z[s.z], next = Z[s.z + 1], then = next ? 'Next up: ' + next.alias : 'All six faced. Run for the Brax Lab!';
   const e = s.ph == 'out' ? ez((SP - t) / .4) : s.ph == 'in' ? ez(s.ft / .4) : s.ph == 'flee' ? 1 - ez((s.ft - 1.2) / .4) : 1, b = 46 * e; R(0, 0, W, b, '#050208'); R(0, H - b, W, b, '#050208');
   const cap = (a, z, u, v, c) => { if (t > a && t < z) { g.globalAlpha = Math.min(1, (t - a) * 6, (z - t) * 6); Tx(u, W / 2, 96, 66, c, 'center'); Tx(v, W / 2, 142, 30, '#f9ead0', 'center'); g.globalAlpha = 1; } };
@@ -387,6 +431,183 @@ function sceneHud() {
     Tx('Throws left: ' + (SHOTS - s.shots), W / 2, 106, 22, '#c9a98f', 'center');
   }
   g.globalAlpha = 1;
+}
+
+// ---- extras ------------------------------------------------------------
+// Coin streak multiplier, close calls, speed that builds while clean, magnet, double coins, hover ride, super dash, hero perks,
+// three goals per run, B-R-A-X letters, special coins, spin tokens, the runaway chest, the perfect-stretch bonus room, the final
+// showdown against all six, high scores with initials, the best run's ghost and two players taking turns.
+const METER = 60, LETTERS = 'BRAX', ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', RIDE = {a: -1e9, b: 1e9, y: GY, ride: 1};
+const GOALS = [
+  {text: 'Bat back 6 throws', n: 6, v: () => X.bats},
+  {text: 'Knock out 3 bosses', n: 3, v: () => kos},
+  {text: 'Finish a stretch without a hit', n: 1, v: () => X.cleanZones},
+  {text: 'Find 4 special coins', n: 4, v: () => X.spc},
+  {text: 'Dash through 6 hazards', n: 6, v: () => X.smash},
+  {text: 'Reach a 60-coin streak', n: 60, v: () => X.bestStreak},
+  {text: 'Get 4 close calls', n: 4, v: () => X.near},
+  {text: 'Find 2 B-R-A-X letters', n: 2, v: () => X.letters.filter(Boolean).length},
+  {text: 'Catch the runaway chest', n: 1, v: () => X.chestGot}
+];
+let X = {}, E = {}, TWO = {on: 0}, BR = null, GH = null, hiscores = scores();
+function initExtras(m) {
+  TWO = {on: 0}; BR = null; E = {};
+  X = {streak: 0, bestStreak: 0, meter: 0, sup: 0, supT: 0, mag: 0, dbl: 0, ride: 0, rideT: 0, fast: 0, clean: 0, padAir: 0,
+    near: 0, bats: 0, smash: 0, spc: 0, spcTotal: 0, letters: [0, 0, 0, 0], tokens: 0, cleanZones: 0, lvl: -1, pop: [], toast: null,
+    chest: null, chestZ: 1 + Math.floor(Math.random() * 4), chestAt: 2600 + Math.random() * 2600, chestDone: 0, chestGot: 0,
+    zh: Z.map(() => 0), zg: Z.map(() => 0), zc: Z.map(() => 0), finalDone: 0, finalWon: 0, rec: [], recT: 0, goals: pickGoals()};
+  for (const k of K) { X.zc[zi(k.x)]++; if (k.sp) X.spcTotal++; }
+  GH = m == 'play' ? loadGhost() : null;
+}
+function pickGoals() { const pool = GOALS.slice(), out = []; while (out.length < 3) out.push({...pool.splice(Math.floor(Math.random() * pool.length), 1)[0], done: 0}); return out; }
+// every coin is worth more the longer the runner goes without a hit; double coins doubles it again
+const tier = () => X.streak >= 90 ? 3 : X.streak >= 30 ? 2 : 1;
+const value = () => tier() * (X.dbl > 0 ? 2 : 1);
+const pop = (s, x, y, c = '#ffe08a') => X.pop.push({s, x, y, t: 1.2, c});
+function gain(n) { coins += n; unlock(); }
+function takeCoin(k) {
+  k.got = 1; X.streak++; X.bestStreak = Math.max(X.bestStreak, X.streak); X.zg[zi(k.x)]++;
+  X.meter = Math.min(METER, X.meter + (hero == 'linus' ? 1.5 : 1));
+  if (k.sp) { X.spc++; const n = 10 * (X.dbl > 0 ? 2 : 1); gain(n); pop('+' + n, k.x, k.y - 24, '#e3a8ff'); burst(k.x, k.y, '#d98cff', 14, 220, 5); beep(1320, .2, 'triangle', .05, 1760); }
+  else { gain(value()); burst(k.x, k.y, X.dbl > 0 ? '#ff9ae0' : '#ffe99a', 4, 120, 3); beep(880 + coins % 6 * 70, .07); }
+}
+function pickup(u) {
+  const long = hero == 'edward' ? 2 : 1;
+  switch (u.k) {
+    case 'm': X.mag = 6 * long; pop('Magnet!', u.x, u.y - 50, '#ff8a6a'); break;
+    case 'x': X.dbl = 6 * long; pop('Double coins!', u.x, u.y - 50, '#ff9ae0'); break;
+    case 't': X.tokens++; pop('Spin token!', u.x, u.y - 50, '#7dfff0'); break;
+    case 'k': X.ride = 1; X.rideT = 25; pop('Hover ride!', u.x, u.y - 50, '#c9cfff'); break;
+    case 'L':
+      X.letters[u.l] = 1; pop(LETTERS[u.l], u.x, u.y - 50, '#ffc93c');
+      if (X.letters.every(Boolean)) { gain(100); X.toast = {s: 'B-R-A-X spelled!  +100', t: 3}; }
+      break;
+    default: P.gh = hero == 'rob' ? 8 : 5;
+  }
+  cue('shield'); beep(300, .5, 'triangle', .07, 1200);
+}
+// runs on every step of play, showdowns and bonus rooms included
+function common(dt) {
+  for (const p of X.pop) p.t -= dt; if (X.pop.length) X.pop = X.pop.filter(p => p.t > 0);
+  if (X.toast && (X.toast.t -= dt) <= 0) X.toast = null;
+  if (TWO.flash > 0) TWO.flash -= dt;
+  for (const gl of X.goals) if (!gl.done && gl.v() >= gl.n) { gl.done = 1; gain(25); X.toast = {s: 'Goal complete: ' + gl.text + '  +25', t: 3}; cue('shield'); beep(660, .3, 'triangle', .05, 1320); }
+}
+// runs on steps of the run itself
+function extrasStep(dt) {
+  chestStep(dt);
+  if (mode == 'play' && !TWO.on && (X.recT += dt) >= .1) { X.recT = 0; X.rec.push(Math.round(P.x), Math.round(P.y), poseOf()); }
+  const lvl = X.streak >= 90 ? 3 : X.streak >= 30 ? 2 : X.streak >= 10 ? 1 : 0;
+  if (lvl != X.lvl && mode == 'play') { X.lvl = lvl; ArcadeAudio.intensity?.(lvl); }
+}
+// once a run a coin chest runs off ahead; a dash into it bursts it
+function chestStep(dt) {
+  const c = X.chest;
+  if (!c) {
+    if (!X.chestDone && lap == 1 && zi(P.x) == X.chestZ && P.x - X.chestZ * ZL > X.chestAt && P.on && !P.on.d) {
+      X.chest = {x: P.x + 330, t: 0}; X.chestDone = 1; X.toast = {s: 'A coin chest is getting away! Dash into it!', t: 2.6}; beep(500, .2, 'square', .04, 900);
+    }
+    return;
+  }
+  c.t += dt; c.x += base(P.x) * (c.t < 7 ? .9 : 1.9) * dt;
+  if (!c.got && P.da > 0 && Math.abs(c.x - P.x) < 75) {
+    c.got = 1; X.chestGot = 1; const n = 40 * (X.dbl > 0 ? 2 : 1); gain(n); pop('Jackpot!  +' + n, c.x, GY - 150, '#ffc93c');
+    burst(c.x, GY - 40, '#ffc93c', 40, 500, 7); burst(c.x, GY - 40, '#fff', 14, 360, 5); shake = .3; cue('heavy'); beep(988, .4, 'triangle', .06, 1976);
+  }
+  if (c.got || c.x - P.x > 1100) X.chest = null;
+}
+// two players: each takes a stretch in turn, with his own coins, streak, meter and knock-outs
+function swapPlayer() {
+  Object.assign(TWO.p[TWO.cur], {coins, streak: X.streak, meter: X.meter, hits: P.hits, kos});
+  TWO.cur ^= 1; const nx = TWO.p[TWO.cur];
+  coins = nx.coins; X.streak = nx.streak; X.meter = nx.meter; P.hits = nx.hits; kos = nx.kos; hero = nx.hero;
+  X.mag = X.dbl = X.sup = 0; X.ride = 0; P.gh = 0; TWO.flash = 2.4; ArcadeAudio.loadVoice(hero);
+}
+// a stretch with no hit and nearly every coin taken ends in a bonus room: six seconds of coins and nothing else
+function afterShowdown(z) { if (z >= 0 && lap == 1 && !X.zh[z] && X.zg[z] >= .9 * X.zc[z]) bonusStart(z); }
+function bonusStart(z) {
+  const cs = []; for (let i = 0; i < 44; i++) cs.push({x: W + 60 + i * 46, y: GY - 40 - Math.abs(Math.sin(i * .42)) * 190, got: 0});
+  BR = {t: 0, z, cs, n: 0}; P.vy = 0; P.y = GY; P.da = P.sl = 0; P.j = 0; cue('shield'); beep(523, .3, 'triangle', .05, 1046);
+}
+function bonusJump() { if (P.y >= GY) { P.vy = -760; P.j = 1; cue('jump'); } else if (P.j < 2) { P.vy = hero == 'richard' ? -790 : -650; P.j = 2; cue('jump'); } }
+function bonusStep(dt) {
+  const b = BR; b.t += dt; P.ph += dt; co -= co * Math.min(1, dt * 4);
+  if (P.y < GY || P.vy < 0) { P.vy += 2100 * dt; P.y += P.vy * dt; if (P.y >= GY) { P.y = GY; P.vy = 0; P.j = 0; } }
+  const px = P.x - cam;
+  for (const c of b.cs) {
+    c.x -= 360 * dt;
+    if (!c.got && Math.abs(c.x - px) < 28 && c.y > P.y - 112 && c.y < P.y + 14) { c.got = 1; b.n++; gain(2 * value()); beep(1046 + b.n % 5 * 90, .06); burst(c.x + cam, c.y, '#ffe99a', 4, 120, 3); }
+  }
+  sparks(dt);
+  if (b.t > 6.2) { BR = null; P.inv = .6; P.sp = base(P.x); }
+}
+// the final showdown: just before the Brax Lab door all six come back at once; six hits beats them
+const FIN = i => [SC.m + 340 + (i % 3) * 95 + (i >= 3 ? 45 : 0), i >= 3 ? 272 : 150];
+function finalShowdown() { X.finalDone = 1; showdown(NZ - 1); Object.assign(SC, {final: 1, need: 6, max: 10, thr: Math.floor(Math.random() * 6)}); }
+function finalOut(dt, s) {
+  P.y = GY; P.vy = 0; s.f = s.ft < 1 ? 18 : 13;
+  if (!s.paid && s.ft > .3) {
+    s.paid = 1; X.finalWon = 1; gain(60); flash = .2; shake = .6; cue('ko'); beep(90, .5, 'square', .08, 35);
+    for (let i = 0; i < 6; i++) burst(FIN(i)[0], FIN(i)[1] - 50, Z[i].lip, 16, 420, 6);
+    if (mode == 'play') ArcadeAudio.voice(hero, 'win');
+  }
+  if (s.ft > 3) { SC = null; P.sp = base(P.x); P.inv = .6; }
+}
+function poseOf() {
+  if (SC) return SC.f; if (mode == 'win') return 13; if (P.hurt > 0) return 12; if (P.da > 0) return 11; if (P.sl > 0) return 10;
+  if (P.cl) return 14 + (Math.floor(T * 8) & 1); if (P.surf) return 10; if (!P.on) return P.vy < 60 ? 8 : 9; return Math.floor(P.ph * 13) & 7;
+}
+// high scores and the best run's ghost live in this browser, which on the cabinet is its own Chrome profile
+function scores() { try { const l = JSON.parse(localStorage.getItem('braxrun-scores')); return Array.isArray(l) ? l : []; } catch { return []; } }
+const qualifies = n => n > 0 && (hiscores.length < 10 || n > hiscores[9].s);
+function addScore(n, s, h) {
+  const e = {n, s, h, t: Date.now()}, l = hiscores.concat(e).sort((a, b) => b.s - a.s).slice(0, 10);
+  hiscores = l; try { localStorage.setItem('braxrun-scores', JSON.stringify(l)); } catch {}
+  return l.indexOf(e);
+}
+function loadGhost() { try { const g = JSON.parse(localStorage.getItem('braxrun-ghost')); return g && Array.isArray(g.d) ? g : null; } catch { return null; } }
+function saveGhost() {
+  if (TWO.on || X.rec.length < 30) return; const old = loadGhost(); if (old && old.s >= coins) return;
+  try { localStorage.setItem('braxrun-ghost', JSON.stringify({s: coins, hero, d: X.rec})); } catch {}
+}
+// the result screen in steps: spin tokens on the slot machine, the Mystery gift, initials for a high score, the table
+function endBegin() {
+  if (TWO.on) {
+    Object.assign(TWO.p[TWO.cur], {coins, streak: X.streak, meter: X.meter, hits: P.hits, kos});
+    const w = TWO.p[0].coins >= TWO.p[1].coins ? 0 : 1; E = {ph: 'two', w, score: TWO.p[w].coins, hero: TWO.p[w].hero, at: 0}; return;
+  }
+  E = {ph: X.tokens ? 'slot' : 'gift', left: X.tokens, reels: [0, 1, 2], res: [0, 1, 2], spin: 0, pay: 0, payT: 0, score: coins, hero, at: 0};
+}
+function endNext() {
+  const ph = E.ph;
+  if (ph == 'slot') E.ph = 'gift';
+  else if (ph == 'gift' || ph == 'two') {
+    if (!TWO.on) { E.score = coins; saveBest(); saveGhost(); }
+    E.ph = qualifies(E.score) ? 'name' : 'table'; E.nm = [0, 0, 0]; E.ni = 0; E.nt = 0; E.rank = -1;
+  }
+  else if (ph == 'name') { E.rank = addScore(E.nm.map(i => ABC[i]).join(''), E.score, E.hero); E.ph = 'table'; }
+  else { toSelect(); return; }
+  E.at = endT;
+}
+function endStep(dt) {
+  if (E.spin > 0 && (E.spin -= dt) <= 0) payout();
+  if (E.payT > 0) E.payT -= dt;
+  if (E.ph == 'name' && (E.nt += dt) > 40) endNext();
+}
+function pull() { E.left--; E.spin = 1.5; E.res = [0, 1, 2].map(() => Math.floor(Math.random() * 5)); cue('swing'); ArcadeAudio.tone(400, .2, 'square', .05, 800); }
+function payout() {
+  const r = E.res, same = r[0] == r[1] && r[1] == r[2] ? 3 : r[0] == r[1] || r[1] == r[2] || r[0] == r[2] ? 2 : 1, n = same == 3 ? 50 : same == 2 ? 15 : 5;
+  E.reels = r.slice(); E.pay = n; E.payT = 1.4; coins += n; unlock();
+  ArcadeAudio.effect(same == 3 ? 'win' : 'shield'); ArcadeAudio.tone(same == 3 ? 1046 : 660, .3, 'triangle', .08, same == 3 ? 2093 : 990);
+}
+function nameKey(k) {
+  E.nt = 0;
+  if (k == 'up') E.nm[E.ni] = (E.nm[E.ni] + 1) % 26;
+  else if (k == 'down') E.nm[E.ni] = (E.nm[E.ni] + 25) % 26;
+  else if (k == 'left' || k == 'back') E.ni = Math.max(0, E.ni - 1);
+  else if (E.ni < 2) E.ni++;
+  else { endNext(); return; }
+  ArcadeAudio.tone(660 + E.ni * 110, .05, 'square', .05);
 }
 
 // ---- drawing -----------------------------------------------------------
@@ -644,38 +865,61 @@ function bossAt(z, x, y, f) {
 function boss(z) { if (SC || !B || B.z != z || B.ram) return; bossAt(z, B.x, B.y + Math.sin(T * 1.7) * 5, B.f); }
 const pose = (f, x, y) => Sprites.hero(g, hero, f, x, y);
 function player() {
-  const x = P.x - cam, y = P.y; let f;
-  if (SC) f = SC.f; else if (mode == 'win') f = 13; else if (P.hurt > 0) f = 12; else if (P.da > 0) f = 11; else if (P.sl > 0) f = 10; else if (P.cl) f = 14 + (Math.floor(T * 8) & 1); else if (P.surf) f = 10; else if (!P.on) f = P.vy < 60 ? 8 : 9; else f = Math.floor(P.ph * 13) & 7;
+  const x = P.x - cam, y = P.y, f = poseOf();
   const gl = g.createRadialGradient(x, y - 55, 10, x, y - 55, 150); gl.addColorStop(0, P.gh > 0 ? '#7dfff055' : '#c9cfff55'); gl.addColorStop(1, '#fff0'); g.fillStyle = gl; g.fillRect(x - 160, y - 210, 320, 320);
   const s = G.filter(s => P.x > s.a && P.x < s.b && sy(s, P.x) >= P.y - 3).sort((a, b) => sy(a, P.x) - sy(b, P.x))[0]; if (s && !P.surf && !P.cl) { const Y = sy(s, P.x); g.globalAlpha = .45; g.fillStyle = '#000'; g.beginPath(); g.ellipse(x, Y + 4, Math.max(12, 32 - (Y - y) * .12), 5, 0, 0, TAU); g.fill(); g.globalAlpha = 1; }
   if (P.da > 0 || SC && f == 11) for (let i = 3; i; i--) { g.globalAlpha = .13 * (4 - i); pose(11, x - i * 34, y + 1); }
+  runnerExtras(x, y);
   g.globalAlpha = P.inv > 0 && P.hurt <= 0 && (T * 14 & 1) ? .35 : P.gh > 0 ? .62 : 1;
   if (P.surf) { g.save(); g.imageSmoothingEnabled = true; g.translate(x, y); g.rotate(Math.atan2(P.on.y2 - P.on.y, P.on.b - P.on.a)); pose(f, 0, -1); g.restore(); g.imageSmoothingEnabled = false; } else pose(f, x, y); g.globalAlpha = 1;
   if (P.gh > 0) { g.strokeStyle = '#7dfff0'; g.lineWidth = 3; g.setLineDash([9, 7]); g.lineDashOffset = -T * 40; g.beginPath(); g.ellipse(x, y - 56, 46, 66, 0, 0, TAU); g.stroke(); g.setLineDash([]); }
 }
 function hud() {
   const z = zi(P.x);
-  R(14, 12, 176, 62, '#12060de0'); coinAt(38, 34, 16); Tx(coins, 62, 35, 40, '#ffe08a'); R(22, 57, 134, 9, '#3a1526'); R(22, 57, 134 * Math.min(1, coins / GOAL), 9, gift ? '#39d6c4' : '#ffc93c'); giftBox(170, 56, .36, 0, !gift); if (!gift) Tx('/ ' + GOAL, 180, 36, 20, '#c9a98f', 'right');
+  const m = value(), gmax = hero == 'rob' ? 8 : 5, pmax = hero == 'edward' ? 12 : 6;
+  R(14, 12, 176, 62, '#12060de0'); coinAt(38, 34, 16); Tx(coins, 62, 35, 40, '#ffe08a'); R(22, 57, 134, 9, '#3a1526');
+  if (TWO.on) Tx('P' + (TWO.cur + 1), 182, 36, 30, TWO.cur ? '#7de8ff' : '#ffc93c', 'right');
+  else { R(22, 57, 134 * Math.min(1, coins / GOAL), 9, gift ? '#39d6c4' : '#ffc93c'); giftBox(170, 56, .36, 0, !gift); if (!gift) Tx('/ ' + GOAL, 180, 36, 20, '#c9a98f', 'right'); }
+  // streak and multiplier, the super-dash meter, then whichever timed power-ups are running
+  let ry = 78;
+  R(14, ry, 176, 24, '#12060dcc'); Tx('Streak ' + X.streak, 22, ry + 12, 20); if (m > 1) Tx('x' + m, 182, ry + 12, 26, X.dbl > 0 ? '#ff7ad9' : '#ffc93c', 'right'); ry += 27;
+  const full = X.meter >= METER; R(14, ry, 176, 20, '#12060dcc'); R(18, ry + 4, 168 * Math.min(1, X.meter / METER), 12, full ? (T * 6 & 1 ? '#7dfff0' : '#39d6c4') : '#5b61b0'); Tx(full ? 'Super dash ready' : 'Super dash', 102, ry + 10, 16, full ? '#12060d' : '#fff', 'center', full ? 0 : '#12060d'); ry += 23;
+  for (const [t, max, label, c] of [[P.gh, gmax, 'Ghost mode', '#39d6c4'], [X.mag, pmax, 'Magnet', '#ff6a45'], [X.dbl, pmax, 'Double coins', '#ff7ad9'], [X.ride ? X.rideT : 0, 25, 'Hover ride', '#8b93e0']]) if (t > 0) { R(14, ry, 176, 22, '#12060dcc'); R(18, ry + 4, 168 * Math.min(1, t / max), 14, c); Tx(label, 102, ry + 11, 17, '#fff', 'center'); ry += 25; }
   // the course: one segment per boss, lit in his colour as the runner gets through it
   const x0 = 226, w = 560, sw = w / NZ, mx = x0 + w * clamp(P.x / (NZ * ZL)); R(x0 - 4, 26, w + 8, 20, '#12060dcc');
   for (let i = 0; i < NZ; i++) { R(x0 + i * sw + 1, 30, sw - 2, 12, Z[i].top); R(x0 + i * sw + 1, 30, (sw - 2) * clamp(P.x / ZL - i), 12, Z[i].lip); }
   g.save(); g.beginPath(); g.arc(mx, 36, 17, 0, TAU); g.fillStyle = '#12060d'; g.fill(); g.beginPath(); g.arc(mx, 36, 14.5, 0, TAU); g.fillStyle = '#f9ead0'; g.fill(); g.clip(); g.imageSmoothingEnabled = true; const face = Sprites.portraits[hero]; if (face?.naturalWidth) g.drawImage(face, 18, 0, 116, 116, mx - 16, 20, 32, 32); g.restore(); g.imageSmoothingEnabled = false;
+  for (let i = 0; i < 4; i++) { const lx = W / 2 - 75 + i * 30; R(lx - 12, 54, 24, 24, X.letters[i] ? '#ffc93c' : '#12060dcc'); Tx(LETTERS[i], lx, 66, 22, X.letters[i] ? '#12060d' : '#6a4658', 'center', 0); }
+  if (X.tokens) { tokenAt(W / 2 + 72, 66, 10); Tx('x' + X.tokens, W / 2 + 88, 66, 22, '#7dfff0'); }
   if (lossT > 0 && endT == 0) { g.globalAlpha = Math.min(1, lossT * 2); Tx('-' + lost, P.x - cam, P.y - cy - 150 - (1.1 - lossT) * 34, 40, '#ff6f8a', 'center'); g.globalAlpha = 1; }
   if (flash > 0) { g.globalAlpha = Math.min(1, flash * 1.6); R(0, 0, W, H, '#e9fffb'); g.globalAlpha = 1; }
   const t = Math.ceil(tm), lo = tm <= 10 && mode == 'play'; R(W - 124, 12, 110, 46, lo && (T * 4 & 1) ? '#b3122e' : '#12060de0'); Tx(Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), W - 69, 36, 44, '#fff', 'center');
-  if (P.gh > 0) { R(14, 80, 176, 24, '#12060dcc'); R(18, 84, 168 * P.gh / 5, 16, '#39d6c4'); Tx('Ghost mode', 102, 92, 19, '#fff', 'center'); }
   if (gT > 0 && endT == 0) { const a = Math.min(1, gT * 2, (3.2 - gT) * 5); g.globalAlpha = a; giftBox(W / 2 - 205, 168 + Math.sin(T * 9) * 4, .95); Tx('Mystery gift unlocked', W / 2 + 10, 160, 50, '#ffc93c', 'center'); g.globalAlpha = 1; }
   else if (card > 0 && endT == 0) { const a = Math.min(1, card * 2, (2.6 - card) * 4); g.globalAlpha = a; Tx(Z[z].alias, W / 2 - 50, 140, 62, '#fff', 'center'); Tx(lap > 1 ? 'Lap ' + lap + ': grab the coins you missed' : Z[z].say, W / 2 - 50, 184, 30, Z[z].lip, 'center'); g.globalAlpha = 1; }
+  if (X.toast && !(gT > 0)) { g.globalAlpha = Math.min(1, X.toast.t * 2); R(W / 2 - 280, 212, 560, 40, '#12060dd8'); Tx(X.toast.s, W / 2, 232, 26, '#7dfff0', 'center'); g.globalAlpha = 1; }
+  if (TWO.on && TWO.flash > 0) { g.globalAlpha = Math.min(1, TWO.flash * 2); Tx('Player ' + (TWO.cur + 1) + ': ' + roster[hero].name, W / 2, 286, 50, TWO.cur ? '#7de8ff' : '#ffc93c', 'center'); g.globalAlpha = 1; }
+  // the run's three goals: big for the first seconds, then small in the corner
+  const since = RUN - tm;
+  if (mode == 'play' && lap == 1 && since < 4) { g.globalAlpha = Math.min(1, (4 - since) * 2) * .92; R(W / 2 - 230, 222, 460, 90, '#12060d'); g.globalAlpha /= .92; Tx('Goals for this run', W / 2, 240, 24, '#ffc93c', 'center'); X.goals.forEach((gl, i) => Tx(gl.text + '   +25', W / 2, 264 + i * 20, 19, '#f9ead0', 'center')); g.globalAlpha = 1; }
+  else if (mode == 'play' || attract) { g.globalAlpha = .9; goalsAt(22, H - 62, 17); g.globalAlpha = 1; }
 }
 function endCard() {
-  R(0, 0, W, H, '#0a0409a8'); const x = W / 2; R(x - 290, 84, 580, 372, '#16070fee'); R(x - 290, 84, 580, 6, gift ? '#39d6c4' : N); Tx('Time is up', x, 134, 66, '#fff', 'center'); Tx(coins + ' of ' + ALL + ' Brax Coins', x, 184, 38, '#ffc93c', 'center'); Tx(kos + ' of ' + NZ + ' bosses knocked out', x, 218, 24, '#c9a98f', 'center');
+  R(0, 0, W, H, '#0a0409b0'); const x = W / 2; R(x - 310, 46, 620, 448, '#16070fee'); R(x - 310, 46, 620, 6, gift ? '#39d6c4' : N);
+  if (E.ph == 'two') return twoCard(x);
+  if (E.ph == 'name' || E.ph == 'table') return scoreCard(x);
+  Tx('Time is up', x, 92, 58, '#fff', 'center'); Tx(coins + ' Brax Coins', x, 140, 40, '#ffc93c', 'center');
+  const sum = [kos + '/' + NZ + ' bosses', X.spc + '/' + X.spcTotal + ' special coins', 'best streak ' + X.bestStreak]; if (X.finalWon) sum.push('all six beaten');
+  Tx(sum.join('   ·   '), x, 176, 20, '#c9a98f', 'center');
+  for (let i = 0; i < 4; i++) { const lx = x - 45 + i * 30; R(lx - 12, 194, 24, 24, X.letters[i] ? '#ffc93c' : '#2b0f1d'); Tx(LETTERS[i], lx, 206, 22, X.letters[i] ? '#12060d' : '#6a4658', 'center', 0); }
+  goalsAt(x - 190, 240, 19);
+  if (E.ph == 'slot') return slotArt(x, 380);
   if (gift) {
-    const s = opened ? 0 : Math.sin(T * 22) * (T * 1.2 % 1 < .35 ? 3 : 0); giftBox(x + s, opened ? 318 : 302, opened ? 1.5 : 1.6, opened);
-    if (opened > .3) star(x, 262, 34 + Math.sin(T * 6) * 3, 5, '#ffc93c', T);
-    Tx(!opened ? 'Mystery gift unlocked' : 'Champion run!', x, 374, 38, '#39d6c4', 'center');
-    Tx(!opened ? 'Open it!' : 'Play again?', x, 418, 28, '#f9ead0', 'center');
+    const s = opened ? 0 : Math.sin(T * 22) * (T * 1.2 % 1 < .35 ? 3 : 0); giftBox(x + s, opened ? 378 : 364, opened ? 1.3 : 1.4, opened);
+    if (opened > .3) star(x, 330, 30 + Math.sin(T * 6) * 3, 5, '#ffc93c', T);
+    Tx(!opened ? 'Mystery gift unlocked' : 'Champion run!', x, 432, 36, '#39d6c4', 'center');
+    Tx(!opened ? 'Open it!' : 'Continue', x, 468, 28, '#f9ead0', 'center');
   }
-  else { giftBox(x, 296, 1.4, 0, 1); Tx(GOAL - coins + ' more to unlock the Mystery gift', x, 370, 34, '#f9ead0', 'center'); Tx('Best ' + best + '. Play again?', x, 418, 28, '#c9a98f', 'center'); }
+  else { giftBox(x, 364, 1.2, 0, 1); Tx(GOAL - coins + ' more to unlock the Mystery gift', x, 430, 32, '#f9ead0', 'center'); Tx('Continue', x, 468, 28, '#c9a98f', 'center'); }
 }
 function scene() {
   const z = zi(P.x); cam = P.x - 300 + co; const ty = Math.min(0, (P.y - 300) * .35); cy += (ty - cy) * .08;
@@ -688,16 +932,181 @@ function scene() {
   for (let i = 1; i < NZ; i++) { const X = i * ZL - cam; if (X > -80 && X < W + 80) { R(X - 22, -100, 44, GY + 100, '#0a0409'); g.globalAlpha = .3; R(X - 19, -100, 13, GY + 100, Z[i].lip); g.globalAlpha = 1; R(X - 15, -100, 5, GY + 100, Z[i].lip); R(X + 12, -100, 4, GY + 100, '#8b93e0'); } }
   for (const j of J) pad(j); for (const s of G) if (s.p) ground(s);
   const E = END + 120 - cam; if (E < W + 200) { R(E - 74, GY - 210, 148, 210, '#0a0409'); const d = g.createLinearGradient(0, GY - 200, 0, GY); d.addColorStop(0, '#39d6c4'); d.addColorStop(1, '#e9fffb'); g.fillStyle = d; g.fillRect(E - 62, GY - 198, 124, 198); R(E - 84, GY - 252, 168, 46, '#0a0409'); R(E - 80, GY - 248, 160, 38, '#8e1d43'); Tx('Brax Lab', E, GY - 228, 34, '#fff', 'center'); }
-  for (const k of K) { const x = k.x - cam; if (!k.got && x > -20 && x < W + 20) coinAt(x, k.y + Math.sin(T * 3 + k.x) * 3, 15, k.x / 36); }
-  for (const u of U) { const x = u.x - cam; if (!u.got && x > -40 && x < W + 40) { g.save(); g.shadowColor = '#7dfff0'; g.shadowBlur = 30; Sprites.shot(g, IT.brax3, x, u.y + Math.sin(T * 3) * 6, 1.7, T); g.restore(); Tx('BraX3', x, u.y - 44, 20, '#7dfff0', 'center'); } }
-  for (const o of O) ob(o); if (SC) sceneArt(); player(); if (SC) sceneFront();
-  for (const f of FX) { g.globalAlpha = f.l / f.m; R(f.x - cam - f.s / 2, f.y - f.s / 2, f.s, f.s, f.c); } g.globalAlpha = 1; g.restore();
+  coinsArt();
+  for (const u of U) { const x = u.x - cam; if (!u.got && x > -40 && x < W + 40) pickupArt(u, x, u.y + Math.sin(T * 3 + u.x) * 6); }
+  if (X.chest) chestArt();
+  for (const o of O) ob(o); if (SC) sceneArt(); ghost(); player(); if (SC) sceneFront();
+  for (const f of FX) { g.globalAlpha = f.l / f.m; R(f.x - cam - f.s / 2, f.y - f.s / 2, f.s, f.s, f.c); } g.globalAlpha = 1; popsArt(); g.restore();
   for (let i = 0; i < 34; i++) { const s = .3 + rnd(i) * .9, x = ((rnd(i + 50) * 1100 - cam * s * .6 - T * 12) % 1100 + 1100) % 1100 - 60, y = (rnd(i + 90) * H + Math.sin(T * .8 + i) * 18 - T * 8 * s % H + H) % H; g.globalAlpha = .2 + .4 * Math.abs(Math.sin(T + i)); R(x, y, s * 3, s * 3, i % 3 ? N : '#aab2ff'); } g.globalAlpha = 1;
   g.setTransform(2, 0, 0, 2, 0, 0);
   const v = g.createRadialGradient(W / 2, H / 2 - 20, 270, W / 2, H / 2, 620); v.addColorStop(0, '#05020800'); v.addColorStop(1, '#050208e8'); g.fillStyle = v; g.fillRect(0, 0, W, H);
-  if (SC) { sceneHud(); if (flash > 0) { g.globalAlpha = Math.min(1, flash * 3); R(0, 0, W, H, '#fff'); g.globalAlpha = 1; } } else hud();
+  if (BR) bonusArt(); else if (SC) { sceneHud(); if (flash > 0) { g.globalAlpha = Math.min(1, flash * 3); R(0, 0, W, H, '#fff'); g.globalAlpha = 1; } } else hud();
+  if (attract) attractArt();
   if (pause && mode == 'play') R(0, 0, W, H, '#12060d99');
   if (endT > .7) endCard();
+}
+
+// ---- extras: drawing ---------------------------------------------------
+const tokenAt = (x, y, r) => { g.beginPath(); g.arc(x, y, r + 2, 0, TAU); g.fillStyle = '#12060d'; g.fill(); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = '#39d6c4'; g.fill(); star(x, y, r * .62, 5, '#e9fffb', -Math.PI / 2); };
+const magnetAt = (x, y) => {
+  g.save(); g.translate(x, y); g.lineCap = 'butt';
+  for (const [w, c, e] of [[11, '#12060d', 15], [7, '#ff4d4d', 9]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(-13, e); g.lineTo(-13, -2); g.arc(0, -2, 13, Math.PI, 0); g.lineTo(13, e); g.stroke(); }
+  R(-17, 9, 8, 7, '#dfe4f5'); R(9, 9, 8, 7, '#dfe4f5'); g.restore();
+};
+const crateAt = (x, y) => {
+  rr(g, x - 19, y - 17, 38, 32, 3, '#b07a3c', '#12060d', 3); line(g, [[x - 16, y - 14], [x + 16, y + 12]], '#7a4f22', 3); line(g, [[x + 16, y - 14], [x - 16, y + 12]], '#7a4f22', 3);
+  for (let i = 0; i < 2; i++) { g.globalAlpha = .7 - i * .25; R(x - 13 + i * 3, y + 19 + i * 6 + Math.sin(T * 20 + i) * 2, 26 - i * 6, 4, '#7de8ff'); } g.globalAlpha = 1;
+};
+function coinsArt() {
+  const halo = X.dbl > 0;
+  for (const k of K) {
+    if (k.got) continue;
+    let x = k.x - cam, y = k.y + Math.sin(T * 3 + k.x) * 3;
+    if (k.fly) { const u = ez(k.fly); x = k.fx + (P.x - k.fx) * u - cam; y = k.fy + (P.y - 50 - k.fy) * u; }
+    if (x < -30 || x > W + 30) continue;
+    if (k.sp) { g.save(); g.shadowColor = '#d98cff'; g.shadowBlur = 18; coinAt(x, y, 21, k.x / 36); g.restore(); g.strokeStyle = '#e3a8ff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 25, 0, TAU); g.stroke(); continue; }
+    if (halo) { g.globalAlpha = .4; g.fillStyle = '#ff7ad9'; g.beginPath(); g.arc(x, y, 20, 0, TAU); g.fill(); g.globalAlpha = 1; }
+    coinAt(x, y, 15, k.x / 36);
+  }
+}
+function pickupArt(u, x, y) {
+  const glow = c => { g.save(); g.shadowColor = c; g.shadowBlur = 26; };
+  switch (u.k) {
+    case 'm': glow('#ff6a45'); magnetAt(x, y); g.restore(); Tx('Magnet', x, y - 42, 19, '#ff8a6a', 'center'); break;
+    case 'x': glow('#ff7ad9'); coinAt(x, y, 18); g.restore(); Tx('x2', x + 22, y - 14, 26, '#ff7ad9', 'center'); Tx('Double coins', x, y - 42, 19, '#ff9ae0', 'center'); break;
+    case 't': glow('#39d6c4'); tokenAt(x, y, 16); g.restore(); Tx('Spin token', x, y - 40, 19, '#7dfff0', 'center'); break;
+    case 'k': glow('#8b93e0'); crateAt(x, y); g.restore(); Tx('Hover ride', x, y - 44, 19, '#c9cfff', 'center'); break;
+    case 'L': glow('#ffc93c'); R(x - 21, y - 21, 42, 42, '#12060d'); R(x - 18, y - 18, 36, 36, '#ffc93c'); g.restore(); Tx(LETTERS[u.l], x, y + 1, 36, '#12060d', 'center', 0); break;
+    default: glow('#7dfff0'); Sprites.shot(g, IT.brax3, x, y, 1.7, T); g.restore(); Tx('BraX3', x, y - 44, 20, '#7dfff0', 'center');
+  }
+}
+function chestArt() {
+  const c = X.chest, x = c.x - cam, hop = Math.abs(Math.sin(c.t * 14)) * 10, y = GY - 8 - hop; if (x < -80 || x > W + 80) return;
+  for (const s of [-1, 1]) { const k = Math.sin(c.t * 14 + (s > 0 ? Math.PI : 0)) * 7; line(g, [[x + s * 11, y - 6], [x + s * 11 + k, y + 6 + hop]], '#12060d', 6); }
+  rr(g, x - 27, y - 36, 54, 32, 4, '#8a5a2b', '#12060d', 3); rr(g, x - 29, y - 48, 58, 15, 5, '#a8703a', '#12060d', 3); R(x - 4, y - 48, 8, 44, '#ffc93c'); R(x - 7, y - 31, 14, 9, '#ffe08a');
+  R(x + 12, y - 27, 5, 5, '#fff'); R(x + 20, y - 27, 5, 5, '#fff');
+  if (c.t < 2.6) Tx('Dash into it!', x, y - 74, 24, '#ffc93c', 'center');
+}
+function ghost() {
+  if (!GH || mode != 'play' || SC || BR) return;
+  const i = Math.floor((RUN - tm) / .1) * 3, d = GH.d; if (i + 2 >= d.length) return;
+  const gx = d[i] - cam, gy = d[i + 1];
+  if (gx > -60 && gx < W + 60) { g.globalAlpha = .3; Sprites.hero(g, GH.hero, d[i + 2], gx, gy); g.globalAlpha = .75; Tx('BEST', gx, gy - 132, 18, '#aab2ff', 'center'); g.globalAlpha = 1; }
+  else if (gx >= W + 60) { g.globalAlpha = .75; Tx('Best run is ahead >', W - 16, GY - 190, 20, '#aab2ff', 'right'); g.globalAlpha = 1; }
+}
+function popsArt() { for (const p of X.pop) { g.globalAlpha = Math.min(1, p.t * 2); Tx(p.s, p.x - cam, p.y - (1.2 - p.t) * 40, 28, p.c, 'center'); } g.globalAlpha = 1; }
+// runner extras: hover ride, super-dash glow, speed lines
+function runnerExtras(x, y) {
+  if (X.sup > 0) { g.save(); g.globalAlpha = .45; const r = g.createRadialGradient(x, y - 50, 10, x, y - 50, 90); r.addColorStop(0, '#7dfff0'); r.addColorStop(1, '#39d6c400'); g.fillStyle = r; g.fillRect(x - 100, y - 150, 200, 200); g.restore(); }
+  if (X.fast > .04 && P.on && !SC) { g.globalAlpha = .3; for (let i = 0; i < 3; i++) R(x - 74 - i * 22 - (T * 700 % 24), y - 34 - i * 22, 44, 2, '#e9fffb'); g.globalAlpha = 1; }
+  if (X.ride) {
+    const yy = y + 2; R(x - 38, yy, 76, 12, '#0a0409'); R(x - 35, yy + 2, 70, 8, '#3b4080'); R(x - 35, yy + 2, 70, 3, '#aab2ff');
+    for (let i = 0; i < 2; i++) { g.globalAlpha = .6 - i * .2; R(x - 18 + i * 3, yy + 14 + i * 6 + Math.sin(T * 20 + i) * 2, 36 - i * 6, 5, '#7de8ff'); } g.globalAlpha = 1;
+  }
+}
+function goalsAt(x, y, sz) {
+  X.goals.forEach((gl, i) => {
+    const yy = y + i * (sz + 5), v = Math.min(gl.v(), gl.n);
+    R(x - 2, yy - sz / 2, sz, sz, gl.done ? '#39d6c4' : '#12060dcc'); if (gl.done) Tx('+', x + sz / 2 - 2, yy, sz, '#12060d', 'center', 0);
+    Tx(gl.text + (gl.done ? '' : '   ' + v + '/' + gl.n), x + sz + 6, yy, sz, gl.done ? '#7de8ff' : '#f9ead0');
+  });
+}
+function bonusArt() {
+  const b = BR; g.globalAlpha = .84; R(0, 0, W, H, '#140a24'); g.globalAlpha = 1;
+  for (let i = 0; i < 12; i++) { g.save(); g.translate(W / 2, GY + 30); g.rotate(i / 12 * TAU + T * .3); g.globalAlpha = .08; pol(g, [[0, 0], [-60, -700], [60, -700]], '#ffc93c'); g.restore(); }
+  g.globalAlpha = 1; R(0, GY, W, H - GY, '#2a1640'); R(0, GY, W, 4, '#ffc93c');
+  for (const c of b.cs) if (!c.got && c.x > -20 && c.x < W + 20) coinAt(c.x, c.y, 15, c.x / 36);
+  Sprites.hero(g, hero, P.y < GY ? (P.vy < 60 ? 8 : 9) : Math.floor(P.ph * 13) & 7, P.x - cam, P.y);
+  Tx('Bonus room', W / 2, 70, 60, '#ffc93c', 'center'); Tx('A perfect stretch! Grab what you can', W / 2, 114, 26, '#f9ead0', 'center');
+  R(W / 2 - 150, 134, 300, 8, '#3a1526'); R(W / 2 - 150, 134, 300 * Math.max(0, 1 - b.t / 6.2), 8, '#ffc93c');
+  coinAt(W / 2 - 40, 170, 15); Tx('+' + b.n, W / 2 - 18, 171, 32, '#ffe08a');
+}
+function table(x, y, n, hi, row) {
+  if (!hiscores.length) { Tx('No scores yet', x, y + 40, 26, '#c9a98f', 'center'); return; }
+  for (let i = 0; i < Math.min(n, hiscores.length); i++) {
+    const e = hiscores[i], yy = y + i * row, c = i == hi ? '#ffc93c' : '#f9ead0', sz = Math.min(30, row - 4);
+    if (i == hi) R(x - 230, yy - row / 2 + 1, 460, row - 2, '#5c1230');
+    Tx((i + 1) + '.', x - 190, yy, sz, c, 'right'); Tx(e.n, x - 172, yy, sz, c); Tx(roster[e.h]?.name.split(' ')[0] || '', x - 70, yy, sz - 4, '#c9a98f'); Tx(String(e.s), x + 220, yy, sz, c, 'right');
+  }
+}
+function attractArt() {
+  const cyc = T % 20;
+  if (cyc > 13 && hiscores.length) {
+    const a = Math.min(1, (cyc - 13) * 3, (20 - cyc) * 3); g.globalAlpha = a * .95; R(W / 2 - 260, 60, 520, 390, '#12060d'); g.globalAlpha = a;
+    Tx('High scores', W / 2, 94, 44, '#ffc93c', 'center'); table(W / 2, 136, 10, -1, 30); g.globalAlpha = 1; return;
+  }
+  const top = hiscores[0];
+  R(W / 2 - 250, 222, 500, 50, '#12060dd8'); Tx(top ? 'Beat ' + top.s + ' Brax Coins' : 'Set the first high score!', W / 2, 247, 38, T * 2 & 1 ? '#ffc93c' : '#fff', 'center');
+  if (top) Tx('Best so far: ' + top.n, W / 2, 288, 22, '#f9ead0', 'center');
+}
+function throwArt(s) {
+  const h = s.shot, px = s.m + 22 - cam, py = GY - 58;
+  if (h && !h.back) {                                // a ring closes on the runner and turns gold when it is time to swing
+    const left = (1 - h.u) * h.d, on = left <= s.win; g.strokeStyle = on ? '#ffc93c' : '#f9ead0'; g.globalAlpha = on ? 1 : .55; g.lineWidth = on ? 5 : 3; g.beginPath(); g.arc(px, py, 26 + left * 150, 0, TAU); g.stroke(); g.globalAlpha = 1;
+    if (on) Tx('Dash!', px, py - 92, 36, '#ffc93c', 'center');
+  }
+  if (h) { const [x, y] = shotAt(s); if (h.back) streak(x - cam + 20, y, '#fff'); junk(s.final ? h.i : s.z, x - cam, y, .95, h.r); }
+}
+function finalArt(s) {
+  const inn = s.ph == 'in' ? 1 - ez(s.ft / .6) : 0, u = s.ph == 'flee' ? ez(s.ft / 1.5) : s.ph == 'fin' ? ez(s.ft / 1.8) : 0;
+  for (let i = 0; i < 6; i++) {
+    const [fx, fy] = FIN(i), x = fx - cam + inn * 520, y = fy + Math.sin(T * 1.7 + i) * 4;
+    if (s.ph == 'fin') { g.save(); g.translate(x + u * (180 + i * 70), y - u * 380 + u * u * 140 - 50); g.rotate(u * (5 + i)); g.translate(0, 50); Sprites.villain(g, Z[i].id, BP.ko, 0, 0, .62 * Math.max(.2, 1 - u * .7)); g.restore(); continue; }
+    const X0 = x + u * 600, Y0 = y - u * 260;
+    const f = s.hitT > 0 && s.hitI == i ? BP.startled : s.thr == i && s.ph == 'fight' && (s.bt > 0 || s.cool < .5) ? s.bf : s.ph == 'flee' ? BP.laugh : (i + Math.floor(T / .8)) % 4 == 0 ? BP.taunt : BP.idle;
+    R(X0 - 44, Y0 - 3, 88, 14, '#0a0409'); R(X0 - 41, Y0, 82, 9, Z[i].top); R(X0 - 41, Y0, 82, 3, Z[i].lip);
+    Sprites.villain(g, Z[i].id, f, X0, Y0 + 2, .62);
+  }
+  if (s.ph == 'fight') throwArt(s);
+}
+function finalHud() {
+  const s = SC, e = s.ph == 'in' ? ez(s.ft / .4) : s.ph == 'fin' ? 1 - ez((s.ft - 2.5) / .5) : s.ph == 'flee' ? 1 - ez((s.ft - 1.2) / .4) : 1, b = 46 * e;
+  R(0, 0, W, b, '#050208'); R(0, H - b, W, b, '#050208');
+  g.globalAlpha = e; Tx('Final showdown: all six', W / 2, 23, 34, '#ffc93c', 'center');
+  if (s.ph == 'fin') { Tx('All six down!', W / 2, 108, 66, '#fff', 'center'); Tx('+60 Brax Coins', W / 2, 154, 32, '#ffc93c', 'center'); }
+  else if (s.ph == 'flee') { Tx('They got away!', W / 2, 110, 62, '#fff', 'center'); Tx('Run for the Brax Lab!', W / 2, 154, 30, '#f9ead0', 'center'); }
+  else {
+    Tx('Bat their throws back. Six hits wins it.', W / 2, H - 23, 26, '#f9ead0', 'center');
+    for (let i = 0; i < s.need; i++) { const x = W / 2 - 110 + i * 44; g.beginPath(); g.arc(x, 74, 15, 0, TAU); g.fillStyle = '#12060d'; g.fill(); g.beginPath(); g.arc(x, 74, 11, 0, TAU); g.fillStyle = i < s.hits ? Z[i].lip : '#3a1526'; g.fill(); }
+    Tx('Throws left: ' + (s.max - s.shots), W / 2, 106, 22, '#c9a98f', 'center');
+  }
+  g.globalAlpha = 1;
+}
+const SYM = ['7', 'B', '$', 'X', 'c'], SYMC = ['#ff4d6a', '#ffc93c', '#39d6c4', '#8f9bff'];
+function slotArt(x, y) {
+  rr(g, x - 160, y - 64, 320, 116, 10, '#2b0f1d', '#ffc93c', 4);
+  for (let i = 0; i < 3; i++) {
+    const rx = x - 100 + i * 100, moving = E.spin > [1.0, .55, .1][i], sym = moving ? Math.floor(T * 16 + i * 2) % 5 : E.spin > 0 ? E.res[i] : E.reels[i];
+    rr(g, rx - 40, y - 48, 80, 84, 6, '#f9ead0', '#12060d', 3);
+    if (SYM[sym] == 'c') coinAt(rx, y - 6, 24); else Tx(SYM[sym], rx, y - 4, 64, SYMC[sym], 'center');
+  }
+  if (E.payT > 0) Tx('+' + E.pay, x + 205, y - 8, 52, '#ffe08a', 'center');
+  Tx('Spin tokens left: ' + E.left, x, y + 72, 24, '#7dfff0', 'center');
+  Tx(E.spin > 0 ? '' : E.left > 0 ? 'Pull!' : 'Continue', x, y + 102, 30, '#f9ead0', 'center');
+}
+function scoreCard(x) {
+  if (E.ph == 'name') {
+    Tx('New high score!', x, 92, 54, '#ffc93c', 'center'); Tx(E.score + ' Brax Coins', x, 136, 32, '#fff', 'center');
+    for (let i = 0; i < 3; i++) {
+      const cx = x - 76 + i * 76, on = i == E.ni;
+      rr(g, cx - 30, 168, 60, 72, 6, on ? '#8e1d43' : '#2b0f1d', on ? '#ffc93c' : '#5c1230', 3); Tx(ABC[E.nm[i]], cx, 205, 60, '#fff', 'center');
+      if (on && T * 3 & 1) { pol(g, [[cx - 11, 162], [cx + 11, 162], [cx, 151]], '#ffc93c'); pol(g, [[cx - 11, 246], [cx + 11, 246], [cx, 257]], '#ffc93c'); }
+    }
+    Tx('Enter your initials', x, 284, 26, '#c9a98f', 'center'); table(x, 322, 5, -1, 30);
+    return;
+  }
+  Tx('High scores', x, 92, 54, '#ffc93c', 'center'); table(x, 140, 10, E.rank, 30); Tx('Play again?', x, 468, 28, '#f9ead0', 'center');
+}
+function twoCard(x) {
+  const [a, b] = TWO.p;
+  Tx('Time is up', x, 92, 58, '#fff', 'center');
+  for (let i = 0; i < 2; i++) {
+    const p = TWO.p[i], cx = x - 150 + i * 300;
+    Tx('Player ' + (i + 1), cx, 150, 34, i ? '#7de8ff' : '#ffc93c', 'center'); Tx(roster[p.hero].name, cx, 184, 24, '#c9a98f', 'center');
+    Tx(p.coins + ' coins', cx, 232, 44, '#fff', 'center'); Tx(p.kos + ' bosses knocked out', cx, 268, 22, '#c9a98f', 'center');
+  }
+  Tx(a.coins == b.coins ? "It's a tie!" : 'Player ' + (E.w + 1) + ' wins!', x, 350, 60, '#ffc93c', 'center');
+  Tx('Continue', x, 468, 28, '#f9ead0', 'center');
 }
 
 // ---- screens -----------------------------------------------------------
@@ -707,10 +1116,14 @@ function syncUi() {
   pausePanel.hidden = !(pause && mode == 'play');
 }
 // Back to the start screen: the bot runs behind it as the runner being picked.
-function toSelect() { attract = false; screen = 'select'; reset('demo', 420); ArcadeAudio.sync(false); ArcadeAudio.rewind(); syncUi(); Menu.open(); }
+function toSelect() { attract = false; screen = 'select'; reset('demo', 420); ArcadeAudio.sync(false); ArcadeAudio.rewind(); ArcadeAudio.intensity?.(3); syncUi(); Menu.open(); }
 function start() {
   if (hooks.modal?.()) return;
   ArcadeAudio.start(); attract = false; screen = 'run'; Menu.close(); reset('play'); ArcadeAudio.sync(true); syncUi(); C.focus({preventScroll: true});
+  if ($('players')?.value == '2') {               // two players: the second gets another runner, picked at random
+    const others = heroIds.filter(h => h != lineup.player), blank = h => ({hero: h, coins: 0, streak: 0, meter: 0, hits: 0, kos: 0});
+    TWO = {on: 1, cur: 0, flash: 2.4, p: [blank(lineup.player), blank(others[Math.floor(Math.random() * others.length)])]}; GH = null; ArcadeAudio.loadVoice(TWO.p[1].hero);
+  }
   ArcadeAudio.loadVoice(hero); ArcadeAudio.loadVoice(Z[0].id); const who = hero; setTimeout(() => { if (mode == 'play' && hero == who && T < 3) ArcadeAudio.voice(who, 'start'); }, 900);
 }
 // Attract mode: the start screen steps aside and the bot plays a whole run with a random runner.
@@ -721,10 +1134,16 @@ function toggle() {
 }
 // Any button on the end card: open the gift first, then, once it has had a moment on screen, back to the start screen.
 function openGift() { if (!gift || opened) return; opened = .01; ArcadeAudio.effect('shield'); ArcadeAudio.tone(400, .6, 'triangle', .1, 1600); }
-function endAction() { if (endT < 1) return; if (gift && !opened) openGift(); else if (!opened || opened > .8) toSelect(); }
+function endAction() {
+  if (endT < 1 || endT - (E.at || 0) < .35) return;
+  if (E.ph == 'slot') { if (E.spin > 0) return; if (E.left > 0) pull(); else endNext(); return; }
+  if (E.ph == 'gift') { if (gift && !opened) { openGift(); return; } if (opened && opened < .8) return; endNext(); return; }
+  if (E.ph == 'name') { nameKey('ok'); return; }
+  endNext();
+}
 function press(n) {
   if (hooks.modal?.() || screen == 'select' || attract) return;
-  if (mode == 'play') { if (pause) return; if (SC) duel(n); else A[n](); }
+  if (mode == 'play') { if (pause) return; if (BR) { if (n == 'jump') bonusJump(); return; } if (SC) duel(n); else A[n](); }
   else if (mode == 'win') endAction();
 }
 
@@ -743,6 +1162,7 @@ addEventListener('keydown', e => {
   if (screen == 'select') { Menu.key(e, $('select')); return; }
   if (mode == 'play' && (e.code == bindings.pause || e.code == 'Escape')) { e.preventDefault(); if (!e.repeat) toggle(); return; }
   if (pause) { Menu.key(e, pausePanel); return; }
+  if (mode == 'win' && E.ph == 'name') { const m = {ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', Space: 'ok', KeyJ: 'ok', Backspace: 'back'}[e.code]; if (m) { e.preventDefault(); if (!e.repeat) nameKey(m); } return; }
   const k = KEY[e.code] || (e.code == 'Enter' && mode == 'win' ? 'jump' : '');
   if (k) { e.preventDefault(); if (!e.repeat) press(k); }
 });
@@ -771,7 +1191,10 @@ function pollPad() {
     if (screen == 'select') { if (tap('start')) startDown = performance.now(); if (!now.start && padWas.start && startDown && performance.now() - startDown < 700) Menu.go(); }
   }
   else if (mode == 'play') { if (tap('start')) toggle(); if (tap('a') || tap('up')) press('jump'); if (tap('b') || tap('down') || tap('lb')) press('slide'); if (tap('x') || tap('right')) press('dash'); }
-  else if (mode == 'win' && ['a', 'b', 'x', 'start'].some(tap)) endAction();
+  else if (mode == 'win') {
+    if (E.ph == 'name') { for (const k of ['up', 'down', 'left', 'right']) if (tap(k)) nameKey(k); if (tap('a') || tap('x') || tap('start')) nameKey('ok'); if (tap('b')) nameKey('back'); }
+    else if (['a', 'b', 'x', 'start'].some(tap)) endAction();
+  }
   padWas = now;
 }
 
@@ -792,9 +1215,10 @@ Promise.all([Sprites.ready, document.fonts.load('30px "Jersey 10"').catch(() => 
 
 return {
   start, toSelect, attract: setAttract, hooks, bindings,
+  clearScores() { hiscores = []; GH = null; try { localStorage.removeItem('braxrun-scores'); localStorage.removeItem('braxrun-ghost'); } catch {} },
   playing: () => mode == 'play',
   state: () => attract ? 'attract' : screen == 'select' ? 'select' : mode == 'play' ? 'play' : 'over',
   // Automated checks only: drives the game without a display. Present only when the page is opened with ?test.
-  test: !new URLSearchParams(location.search).has('test') ? undefined : {step, scene, reset, bot, A, press, pad: pollPad, get s() { return {x: P.x, y: P.y, hits: P.hits, lap, coins, n: K.length, mode, tm, gift, opened, hero, zone: zi(P.x), beaten: beaten.filter(Boolean).length, kos, scene: !!SC, phase: SC ? SC.ph : '', END, ZL}; }, O: () => O, K: () => K, G: () => G, U: () => U, J: () => J, SC: () => SC, put(c, t) { coins = c; if (c >= GOAL) gift = 1; if (t != null) tm = t; }, set miss(v) { botMiss = v; }, set loss(v) { loss = v; }}
+  test: !new URLSearchParams(location.search).has('test') ? undefined : {step, scene, reset, bot, A, press, pad: pollPad, get s() { return {x: P.x, y: P.y, hits: P.hits, lap, coins, n: K.length, mode, tm, gift, opened, hero, zone: zi(P.x), beaten: beaten.filter(Boolean).length, kos, scene: !!SC, phase: SC ? SC.ph : '', END, ZL}; }, O: () => O, K: () => K, G: () => G, U: () => U, J: () => J, SC: () => SC, X: () => X, E: () => E, BR: () => BR, TWO: () => TWO, final: () => { finalShowdown(); }, put(c, t) { coins = c; if (c >= GOAL) gift = 1; if (t != null) tm = t; }, set miss(v) { botMiss = v; }, set loss(v) { loss = v; }}
 };
 })();

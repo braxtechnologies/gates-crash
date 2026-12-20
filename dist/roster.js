@@ -1,13 +1,13 @@
 'use strict';
 
-// Who is in the game. Heroes are the runners the player can choose; every boss gets a stretch of the run.
+// Who is in the game. Heroes are the runners the player can choose, each with one perk; every boss gets a stretch of the run.
 const roster = {
-  rob: {name:'Rob Braxman', team:'heroes', affiliation:'Braxtech'},
-  dominic: {name:'Dominic Gingras', team:'heroes', affiliation:'Braxtech'},
-  linus: {name:'Linus Torvalds', team:'heroes', affiliation:'Linux'},
-  phil: {name:'Phil Zimmermann', team:'heroes', affiliation:'PGP'},
-  edward: {name:'Edward Snowden', team:'heroes', affiliation:'Privacy advocate'},
-  richard: {name:'Richard Stallman', team:'heroes', affiliation:'GNU'},
+  rob: {name:'Rob Braxman', team:'heroes', affiliation:'Braxtech', perk:'Ghost mode lasts 8 seconds'},
+  dominic: {name:'Dominic Gingras', team:'heroes', affiliation:'Braxtech', perk:'Dash recharges twice as fast'},
+  linus: {name:'Linus Torvalds', team:'heroes', affiliation:'Linux', perk:'Super dash charges 50% faster'},
+  phil: {name:'Phil Zimmermann', team:'heroes', affiliation:'PGP', perk:'Wider timing window in showdowns'},
+  edward: {name:'Edward Snowden', team:'heroes', affiliation:'Privacy advocate', perk:'Magnet and double coins last twice as long'},
+  richard: {name:'Richard Stallman', team:'heroes', affiliation:'GNU', perk:'Higher double jump'},
   bill: {name:'Bill Gates', team:'bosses', affiliation:'Microsoft'},
   sam: {name:'Sam Altman', team:'bosses', affiliation:'OpenAI'},
   jensen: {name:'Jensen Huang', team:'bosses', affiliation:'NVIDIA'},
